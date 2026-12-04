@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Генератор аранжировок FL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: инструмент продюсера, точный и плотный
+   IDEA грувбокс: алюминиевый корпус с тёмным экраном, на экране — плейлист FL с клипами по секциям
+   PICTURE сама аранжировка: дорожки × такты, клипы по секциям, маркеры, плейхед; под ней piano roll
+   COLOUR корпус #e8e5de / графит ночью, экран #111316, сигнальный оранжевый #ff5221, клипы: коралл, фиолет, бирюза, жёлтый
+   TYPE Unbounded (заголовки, цифры) + Golos Text (текст)
+   LAYOUT ноутбук: слева панель вводных 340px, справа экран; 720px и телефон: заголовок, экран, вводные */
+:root{color-scheme:light dark;--bg:light-dark(#e8e5de,#1a1b1e);--panel:light-dark(#f5f3ee,#232428);--ink:light-dark(#151515,#ecebe7);--mute:light-dark(#5f5b54,#a3a19b);--line:light-dark(#cdc8bd,#3a3b40);--acc:#ff5221;--acc-ink:#fff;--screen:#111316;--sline:#2a2e35;--stext:#c7ccd3}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Unbounded,"Golos Text",system-ui,sans-serif;letter-spacing:-.02em}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;padding:20px max(3vw,16px) 14px;max-width:1440px;margin:0 auto}
+.top h1{font-size:clamp(24px,3.2vw,36px);line-height:1.05;margin:0;font-weight:700;text-wrap:balance}
+.top p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.facts{display:flex;flex-wrap:wrap;gap:6px}
+.fact{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap}
+.fact b{font-weight:600}
+</style>
+<header class="top">
+  <div>
+    <h1>Генератор аранжировок для FL Studio</h1>
+    <p>Описание и стартовые ноты превращаются в полную заготовку трека: все партии по каналам и секциям, готовые к импорту в FL и замене звуков на ваши VST.</p>
+  </div>
+  <div class="facts" id="facts" aria-live="polite"></div>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:340px minmax(0,1fr);grid-template-areas:"ctrl main" "ctrl how";grid-template-rows:auto 1fr;gap:16px;padding:0 max(3vw,16px) 32px;max-width:1440px;margin:0 auto;align-items:start}
+.ctrl{grid-area:ctrl;display:grid;gap:12px}
+.main{grid-area:main;display:grid;gap:12px}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "ctrl" "how";grid-template-rows:auto}}
+.howcard{grid-area:how;align-self:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:15px;font-weight:500;margin:0 0 10px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+textarea,input[type=text],input[type=number],select{width:100%;background:light-dark(#fff,#18191c);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:16px;color:var(--ink);min-height:44px}
+textarea{resize:vertical;min-height:72px}
+input.notes{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:16px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.btn{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:light-dark(#fff,#2c2d32);cursor:pointer;font-size:15px;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.big{min-height:48px;font-size:16px;width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:24px}
+.chip{font-size:13px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--ink)}
+.chip.dim{background:transparent;border:1px dashed var(--line);color:var(--mute)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.err{font-size:13px;color:#d4351c;margin:6px 0 0}
+.sample{font-size:13px;color:var(--mute);margin:0}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--acc);flex:none}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
+legend{font-size:14px;color:var(--mute);padding:0;margin-bottom:4px}
+/* клавиатура */
+.kb{position:relative;height:84px;margin-top:10px;user-select:none;touch-action:manipulation}
+.kb button{position:absolute;top:0;border:1px solid #8d8a83;cursor:pointer;padding:0;display:flex;align-items:flex-end;justify-content:center;font-size:10px}
+.kb .w{height:84px;background:#fbfaf7;color:#6a675f;border-radius:0 0 6px 6px;z-index:1;padding-bottom:4px}
+.kb .b{height:52px;background:#1b1b1d;border-color:#000;border-radius:0 0 4px 4px;z-index:2}
+.kb button:active,.kb button.on{background:var(--acc)!important}
+.kbbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.kbbar .btn{min-height:36px;padding:0 10px;font-size:14px}
+.kbbar select{width:auto;min-height:36px;padding:4px 8px;font-size:14px}
+</style>
+
+<main class="wrap">
+  <section class="main" aria-label="Аранжировка">
+<style>
+.screen{background:var(--screen);color:var(--stext);border-radius:16px;padding:12px;border:1px solid #000;box-shadow:inset 0 1px 0 #2b2f36}
+.transport{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px}
+.play{width:48px;height:48px;border-radius:50%;border:0;background:var(--acc);color:#fff;cursor:pointer;display:grid;place-items:center;flex:none}
+.play svg{width:20px;height:20px}
+.pos{font-family:Unbounded,system-ui;font-size:20px;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pos small{font-family:"Golos Text",system-ui;font-size:13px;color:#8a919b;margin-left:6px}
+.sbtn{min-height:40px;padding:0 12px;border-radius:9px;border:1px solid #3a3f48;background:#1b1e23;color:#e4e7eb;cursor:pointer;font-size:14px;white-space:nowrap}
+.sbtn:hover{border-color:#8a919b}
+.sbtn.dl{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.vol{display:flex;align-items:center;gap:6px;font-size:13px;color:#8a919b}
+.vol input{width:90px;accent-color:var(--acc)}
+.grow{flex:1}
+.pl{display:grid;grid-template-columns:156px minmax(0,1fr);position:relative}
+@media (max-width:600px){.pl{grid-template-columns:138px minmax(0,1fr)}}
+.lab{display:grid;grid-auto-rows:26px;padding-top:24px}
+.lr{display:flex;align-items:center;gap:4px;border-top:1px solid var(--sline);padding-right:6px;cursor:pointer;font-size:13px;white-space:nowrap;overflow:hidden}
+.lr.sel{background:#1d2128}
+.lr .dot{width:8px;height:8px;border-radius:2px;flex:none}
+.lr .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.lr button{width:20px;height:20px;border-radius:4px;border:1px solid #363b43;background:#171a1f;color:#9aa1ab;font-size:11px;cursor:pointer;padding:0;flex:none}
+.lr button[aria-pressed=true].m{background:#5b636e;color:#fff}
+.lr button[aria-pressed=true].s{background:#e8c547;color:#111}
+.cv{position:relative;cursor:crosshair}
+.cv canvas{display:block;width:100%}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none;box-shadow:0 0 6px #fff8;left:0}
+.prhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 8px}
+.prhead h2{font-size:14px;font-weight:500;margin:0;color:#fff}
+.prhead select{width:auto;min-height:36px;padding:4px 8px;font-size:14px;background:#1b1e23;color:#e4e7eb;border-color:#3a3f48}
+.prog{font-size:14px;color:#c7ccd3;margin:0}
+.prog b{color:#fff;font-weight:600}
+.status{font-size:13px;color:#8a919b;min-height:18px;margin:8px 0 0}
+.linkbtn{background:none;border:0;color:#c7ccd3;text-decoration:underline;cursor:pointer;font-size:13px;padding:0;min-height:32px}
+.dlhelp{background:#1b1e23;border:1px solid #ff5221;border-radius:10px;padding:12px;margin-top:10px;font-size:14px;color:#e4e7eb;display:grid;gap:8px}
+.dlhelp[hidden]{display:none}
+.dlhelp p{margin:0}
+.dlhelp a.sbtn{display:inline-flex;align-items:center;text-decoration:none}
+.dlhelp textarea{background:#111316;color:#e4e7eb;border-color:#3a3f48;font-family:ui-monospace,Consolas,monospace;font-size:13px;min-height:56px}
+</style>
+    <div class="screen">
+      <div class="transport">
+        <button class="play" id="play" aria-label="Играть"><svg viewBox="0 0 20 20" id="playIco"><path d="M5 3l12 7-12 7z" fill="currentColor"/></svg></button>
+        <div class="pos" id="pos">1.1<small id="time">0:00</small></div>
+        <div class="vol"><label for="vol">Громкость</label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></div>
+        <div class="grow"></div>
+        <button class="sbtn" id="variant" title="Тот же стиль и ноты, другое зерно">↻ Другой вариант</button>
+        <button class="sbtn dl" id="dl">Скачать для FL (.zip)</button>
+        <button class="linkbtn" id="dlHelpBtn">Не скачивается?</button>
+      </div>
+      <div class="pl" id="pl">
+        <div class="lab" id="lab"></div>
+        <div class="cv" id="cvwrap"><canvas id="cvPl" height="360" aria-label="Плейлист: партии по секциям"></canvas><div class="ph" id="ph"></div></div>
+      </div>
+      <p class="status" id="status" role="status"></p>
+      <div class="dlhelp" id="dlhelp" hidden>
+        <p><b>Скачать не получилось?</b> В некоторых окнах Claude сохранение файлов заблокировано. Есть два обходных пути.</p>
+        <div class="row">
+          <a class="sbtn" id="openTab" href="https://claude.ai/artifact/Dnd71svz5jgAhthVXzanHE" target="_blank" rel="noopener">Открыть генератор в отдельной вкладке</a>
+          <button class="sbtn" id="copyCode">Скопировать код заготовки</button>
+        </div>
+        <p class="hint" style="color:#a3a9b2">Код — это ваши текущие настройки одной строкой. Вставьте его в чат с Claude, и он пришлёт ровно эту заготовку архивом.</p>
+        <label for="codeBox" class="hint" style="color:#a3a9b2;margin:0">Код заготовки</label>
+        <textarea id="codeBox" readonly rows="2"></textarea>
+      </div>
+      <div class="prhead">
+        <h2 id="prTitle">Piano roll</h2>
+        <select id="prTrack" aria-label="Партия"></select>
+        <select id="prSec" aria-label="Секция"></select>
+        <div class="grow"></div>
+        <p class="prog" id="prog"></p>
+      </div>
+      <div class="cv" id="prwrap"><canvas id="cvPr" height="260" aria-label="Piano roll выбранной партии"></canvas><div class="ph" id="ph2" style="display:none"></div></div>
+    </div>
+  </section>
+
+  <style>
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.how ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:15px}
+.how h2{font-size:15px;font-weight:500;margin:0 0 8px}
+.how p{margin:0;font-size:15px}
+kbd{font-family:inherit;background:light-dark(#fff,#2c2d32);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:14px;white-space:nowrap}
+</style>
+    <div class="card how howcard">
+      <div>
+        <h2>Как открыть в FL Studio</h2>
+        <ol>
+          <li>Распакуйте архив. В FL: <kbd>File</kbd> → <kbd>Import</kbd> → <kbd>MIDI file</kbd> → файл <b>*_FULL.mid</b>, в окне импорта оставьте «Start new project».</li>
+          <li>Каждая партия станет каналом в Channel Rack, в Playlist уже стоят паттерны, на таймлайне — маркеры секций.</li>
+          <li>Замена звука: правый клик по каналу → <kbd>Replace</kbd> → ваш VST. Ноты остаются на месте.</li>
+          <li>Сохраните как .flp — это и есть заготовка.</li>
+        </ol>
+      </div>
+      <div>
+        <h2>Что лежит в архиве</h2>
+        <p id="zipInfo">Полный MIDI со всеми партиями, папка <b>parts</b> с каждой партией отдельно (удобно перетаскивать на каналы своего шаблона) и текст с темпом, тональностью, аккордами и тактами секций.</p>
+        <p class="hint" id="drumHint"></p>
+      </div>
+    </div>
+
+  <aside class="ctrl" aria-label="Вводные">
+    <div class="card">
+      <h2>Описание трека</h2>
+      <label class="f" for="desc">Своими словами: эпоха или стиль, темп, настроение, тональность, лад, размер</label>
+      <textarea id="desc" rows="3" placeholder="например: средневековая таверна, жига · римский марш · мрачный трэп 140"></textarea>
+      <div class="chips" id="chips"></div>
+      <div style="margin-top:10px"><button class="btn primary big" id="gen">Сгенерировать</button></div>
+      <p class="sample" id="sampleNote" style="margin-top:8px">Для старта стоит пример — замените описание и ноты на свои.</p>
+    </div>
+
+    <div class="card">
+      <h2>Стартовые ноты</h2>
+      <label class="f" for="motif">Мотив: ноты через пробел</label>
+      <input type="text" class="notes" id="motif" spellcheck="false" autocomplete="off" placeholder="A5 C6 E6 D6:2 C6 B5:2">
+      <div class="row" style="margin-top:8px">
+        <label class="f" for="step" style="flex:1">Один шаг
+          <select id="step"><option value="24">1/16</option><option value="48" selected>1/8</option><option value="96">1/4</option></select>
+        </label>
+        <div class="row" style="align-self:end">
+          <button class="btn" id="motifPlay" aria-label="Прослушать мотив">▶ Мотив</button>
+          <button class="btn" id="motifNew">Придумать</button>
+        </div>
+      </div>
+      <p class="hint">«-» пауза, «_» продлить ноту, «C5:3» — нота на 3 шага. Можно писать по-русски: «ля5 до6».</p>
+      <p class="err" id="motifErr" hidden></p>
+      <div class="kb" id="kb" aria-label="Клавиатура для ввода нот"></div>
+      <div class="kbbar">
+        <button class="btn" id="octDn" aria-label="Октава ниже">−</button>
+        <span id="octLbl" class="num" style="font-size:14px">C5–B6</span>
+        <button class="btn" id="octUp" aria-label="Октава выше">+</button>
+        <label for="kdur" style="font-size:14px;color:var(--mute)">длина</label>
+        <select id="kdur"><option value="1">1 шаг</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+        <button class="btn" id="kRest">пауза</button>
+        <button class="btn" id="kBack" aria-label="Удалить последнюю">⌫</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="btn" for="midiIn" style="display:inline-flex;align-items:center">Загрузить .mid</label>
+        <input type="file" id="midiIn" accept=".mid,.midi,audio/midi" hidden>
+        <button class="btn" id="motifClr">Очистить</button>
+      </div>
+      <p class="hint">Из .mid берётся самая нотная партия, первые 4 такта, сетка 1/16.</p>
+    </div>
+
+    <div class="card">
+      <h2>Параметры</h2>
+      <div class="g2">
+        <label class="f">Стиль<select id="style"></select></label>
+        <label class="f">Темп, BPM<input type="number" id="bpm" min="50" max="220" value="140"></label>
+        <label class="f">Тональность<select id="key"><option value="auto">Авто по нотам</option></select></label>
+        <label class="f">Лад<select id="mode"><option value="auto">Авто</option><option value="minor">Минор</option><option value="major">Мажор</option><option value="dorian">Дорийский</option><option value="phrygian">Фригийский</option><option value="mixolydian">Миксолидийский</option><option value="lydian">Лидийский</option><option value="hijaz">Хиджаз (восточный)</option></select></label>
+        <label class="f">Размер<select id="meter"><option value="auto">Авто по стилю</option><option value="4/4">4/4</option><option value="3/4">3/4 (вальс, гальярда)</option><option value="6/8">6/8 (жига, эстампи)</option></select></label>
+        <label class="f">Длина<select id="length"><option value="short">Короткая</option><option value="medium" selected>Средняя</option><option value="long">Полная</option></select></label>
+        <label class="f">Энергия<select id="energy"><option value="low">Спокойно</option><option value="mid" selected>Обычно</option><option value="high">Энергично</option></select></label>
+        <label class="f" for="seed">Зерно варианта<input type="number" id="seed" min="0" max="999999"></label>
+      </div>
+      <fieldset style="margin-top:12px">
+        <legend>Ударные в MIDI</legend>
+        <label class="chk"><input type="radio" name="drum" value="split" checked> Каждый барабан — свой канал, нота C5 (под сэмплы)</label>
+        <label class="chk"><input type="radio" name="drum" value="gm"> Одна партия Drums по GM-раскладке (под FPC)</label>
+      </fieldset>
+      <div style="display:grid;gap:8px;margin-top:12px">
+        <label class="chk"><input type="checkbox" id="swing" checked> Свинг (где он уместен: lo-fi, boom bap, deep house)</label>
+        <label class="chk"><input type="checkbox" id="flOct" checked> Октавы как в FL Studio: C5 — средняя «до»</label>
+      </div>
+      <button class="btn" id="install" hidden style="margin-top:12px">Установить как приложение</button>
+    </div>
+  </aside>
+</main>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

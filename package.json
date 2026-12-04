@@ -1,0 +1,13 @@
+{
+  "name": "midigaenerator",
+  "version": "1.0.0",
+  "description": "Генератор аранжировок: описание и стартовые ноты → полная MIDI-заготовка для FL Studio",
+  "private": true,
+  "scripts": {
+    "test": "node tools/test.js",
+    "fromcode": "node tools/fromcode.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
