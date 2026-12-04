@@ -187,8 +187,8 @@ kbd{font-family:inherit;background:light-dark(#fff,#2c2d32);border:1px solid var
   <aside class="ctrl" aria-label="Вводные">
     <div class="card">
       <h2>Описание трека</h2>
-      <label class="f" for="desc">Своими словами: стиль, темп, настроение, тональность</label>
-      <textarea id="desc" rows="3" placeholder="например: мрачный трэп 140, жёсткий, ля минор"></textarea>
+      <label class="f" for="desc">Своими словами: эпоха или стиль, темп, настроение, тональность, лад, размер</label>
+      <textarea id="desc" rows="3" placeholder="например: средневековая таверна, жига · римский марш · мрачный трэп 140"></textarea>
       <div class="chips" id="chips"></div>
       <div style="margin-top:10px"><button class="btn primary big" id="gen">Сгенерировать</button></div>
       <p class="sample" id="sampleNote" style="margin-top:8px">Для старта стоит пример — замените описание и ноты на свои.</p>
@@ -233,9 +233,11 @@ kbd{font-family:inherit;background:light-dark(#fff,#2c2d32);border:1px solid var
         <label class="f">Стиль<select id="style"></select></label>
         <label class="f">Темп, BPM<input type="number" id="bpm" min="50" max="220" value="140"></label>
         <label class="f">Тональность<select id="key"><option value="auto">Авто по нотам</option></select></label>
-        <label class="f">Лад<select id="mode"><option value="auto">Авто</option><option value="minor">Минор</option><option value="major">Мажор</option></select></label>
+        <label class="f">Лад<select id="mode"><option value="auto">Авто</option><option value="minor">Минор</option><option value="major">Мажор</option><option value="dorian">Дорийский</option><option value="phrygian">Фригийский</option><option value="mixolydian">Миксолидийский</option><option value="lydian">Лидийский</option><option value="hijaz">Хиджаз (восточный)</option></select></label>
+        <label class="f">Размер<select id="meter"><option value="auto">Авто по стилю</option><option value="4/4">4/4</option><option value="3/4">3/4 (вальс, гальярда)</option><option value="6/8">6/8 (жига, эстампи)</option></select></label>
         <label class="f">Длина<select id="length"><option value="short">Короткая</option><option value="medium" selected>Средняя</option><option value="long">Полная</option></select></label>
         <label class="f">Энергия<select id="energy"><option value="low">Спокойно</option><option value="mid" selected>Обычно</option><option value="high">Энергично</option></select></label>
+        <label class="f" for="seed">Зерно варианта<input type="number" id="seed" min="0" max="999999"></label>
       </div>
       <fieldset style="margin-top:12px">
         <legend>Ударные в MIDI</legend>
@@ -246,10 +248,7 @@ kbd{font-family:inherit;background:light-dark(#fff,#2c2d32);border:1px solid var
         <label class="chk"><input type="checkbox" id="swing" checked> Свинг (где он уместен: lo-fi, boom bap, deep house)</label>
         <label class="chk"><input type="checkbox" id="flOct" checked> Октавы как в FL Studio: C5 — средняя «до»</label>
       </div>
-      <div class="row" style="margin-top:12px">
-        <label class="f" for="seed" style="flex:1">Зерно варианта<input type="number" id="seed" min="0" max="999999"></label>
-        <button class="btn" id="install" hidden style="align-self:end">Установить как приложение</button>
-      </div>
+      <button class="btn" id="install" hidden style="margin-top:12px">Установить как приложение</button>
     </div>
   </aside>
 </main>

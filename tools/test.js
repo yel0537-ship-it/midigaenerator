@@ -44,4 +44,18 @@ console.log('zip', z.name, z.data.length, z.files.map(f => f.name).join(', '));
 // midi import of our own file as motif
 const mel = E.melodyFromMidi(z.files.find(f => f.name.includes('Lead')).data.buffer, 4);
 console.log('melodyFromMidi', mel.length, E.motifToText(mel, 24, true).slice(0, 80));
+// размеры и лады: все стили × все размеры × все лады
+for (const style of Object.keys(E.STYLES)) for (const meter of ['auto', '4/4', '3/4', '6/8']) for (const mode of ['auto', ...Object.keys(E.SCALES)]) {
+  const s = E.generate({ style, meter, mode, motifText: mode === 'auto' ? '' : 'D5 F5 A5 G5:2 F5 E5:2', step: 48, seed: 31, length: 'medium' });
+  ok(s.bar === E.METERS[s.meter].bar, style + ' bar length ' + s.meter);
+  ok(s.tracks.every(t => t.notes.every(n => n.t >= 0 && n.d >= 1 && n.n >= 0 && n.n <= 127 && n.v >= 1 && n.v <= 127 && n.t < s.ticks + s.bar)), style + ' ' + meter + ' ' + mode + ' bad note');
+  const mid = E.writeMidi(s, {}); const back = E.parseMidi(mid.buffer);
+  ok(back.tracks.length === s.tracks.length + 1, style + ' ' + meter + ' midi tracks');
+  // метаданные размера в первой дорожке
+  const ts = E.METERS[s.meter].ts; const idx = Buffer.from(mid).indexOf(Buffer.from([0xFF, 0x58, 4, ts[0], ts[1]]));
+  ok(idx > 0, style + ' time signature ' + s.meter);
+}
+// эпохи по описанию
+for (const [d, id] of [['римский марш', 'rome'], ['первобытное племя', 'ancient'], ['средневековая таверна', 'medieval'], ['ренессанс', 'renaissance'], ['паровые машины, промышленная эпоха', 'industrial'], ['межпланетные полёты', 'future'], ['древнегреческий храм', 'antiquity'], ['современность', 'modern'], ['современный трэп', 'trap']])
+  ok(E.parseDescription(d).style === id, 'desc ' + d + ' -> ' + E.parseDescription(d).style);
 console.log(fails ? fails + ' FAILS' : 'ALL OK');

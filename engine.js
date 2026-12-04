@@ -1,10 +1,23 @@
 /* Генератор аранжировок: музыкальный движок, MIDI и ZIP. Чистые функции, без DOM. */
 (function (root) {
 'use strict';
-const PPQ = 96, STEP = 24, BEAT = 96, BAR = 384, DRUM = 60;
+const PPQ = 96, STEP = 24, BEAT = 96, DRUM = 60, BAR44 = 384;
+/* длина такта зависит от размера и задаётся в generate() */
+let BAR = 384, SPB = 16, PULSE = 96;
+const METERS = {
+  '4/4': { bar: 384, spb: 16, pulse: 96, ts: [4, 2, 24, 8] },
+  '3/4': { bar: 288, spb: 12, pulse: 96, ts: [3, 2, 24, 8] },
+  '6/8': { bar: 288, spb: 12, pulse: 144, ts: [6, 3, 36, 8] }
+};
 const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-const MAJ = [0,2,4,5,7,9,11], MIN = [0,2,3,5,7,8,10];
-const scaleOf = m => (m === 'major' ? MAJ : MIN);
+const SCALES = {
+  minor: [0,2,3,5,7,8,10], major: [0,2,4,5,7,9,11], dorian: [0,2,3,5,7,9,10], phrygian: [0,1,3,5,7,8,10],
+  mixolydian: [0,2,4,5,7,9,10], lydian: [0,2,4,6,7,9,11], hijaz: [0,1,4,5,7,8,10]
+};
+const MODE_RU = { minor: 'минор', major: 'мажор', dorian: 'дорийский', phrygian: 'фригийский', mixolydian: 'миксолидийский', lydian: 'лидийский', hijaz: 'хиджаз' };
+const MODE_SFX = { minor: 'm', major: '', dorian: ' dorian', phrygian: ' phrygian', mixolydian: ' mixolydian', lydian: ' lydian', hijaz: ' hijaz' };
+const MINORISH = { minor: 1, dorian: 1, phrygian: 1, hijaz: 1 };
+const scaleOf = m => SCALES[m] || SCALES.minor;
 const mod = (a, n) => ((a % n) + n) % n;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -78,7 +91,65 @@ const STYLES = {
   reggaeton: { name: 'Reggaeton', fam: 'beat', bpm: [88, 100, 94], minor: .6, swing: .5, cb: [1], ext: [0, 7],
     progs: { minor: 'ADBI', major: 'abf' }, tracks: 'kick snare hat perc crash riser bass chords pad lead',
     kick: [FOUR], snare: ['...x..x....x..x.'], hat: 'straight8', perc: ['..x...x...x...x.'],
-    bass: 'dembow', chords: 'stab', stabs: ['..x...x...x...x.', '...x..x....x..x.'], stabLen: 2, names: { perc: 'Rim', snare: 'Snare (dembow)' } }
+    bass: 'dembow', chords: 'stab', stabs: ['..x...x...x...x.', '...x..x....x..x.'], stabLen: 2, names: { perc: 'Rim', snare: 'Snare (dembow)' } },
+
+  /* ---- исторические эпохи (для игр): своя структура, лады и размеры ---- */
+  ancient: { name: 'Древность — первобытная', en: 'Ancient', era: true, fam: 'era', meter: '4/4', bpm: [70, 100, 84], scales: ['dorian', 'phrygian', 'minor'], swing: .5, cb: [2], ext: [0],
+    progList: { dorian: [[0,0,6,6], [0,6,0,6], [0,0,0,0], [0,3,0,0]], phrygian: [[0,0,1,1], [0,1,0,6], [0,0,0,0]], minor: [[0,0,6,6], [0,6,5,6], [0,0,0,0]] },
+    tracks: 'kick snare clap hat perc crash bass chords pad arp lead',
+    kick: ['x.......x.x.....', 'x.....x...x.....x.......x.x..x..'], snare: ['....x..o..o.x...', '..o.x..o..o.x.o.'], clap: ['....x.......x...'],
+    hat: 'pat', hatPats: ['x..x..x.x..x..x.', 'x.x..x.x..x.x...'], perc: ['o.o.o.o.o.o.o.o.'],
+    bass: 'drone', chords: 'sustain', pad: 'drone', arp: 'ostinato',
+    names: { kick: 'Big Drum', snare: 'Hand Drum', clap: 'Stomp / Clap', hat: 'Sticks', perc: 'Rattle', crash: 'Gong', bass: 'Didgeridoo', chords: 'Voices', pad: 'Drone', arp: 'Kalimba', lead: 'Bone Flute' } },
+  antiquity: { name: 'Античность — Греция', en: 'Antiquity', era: true, fam: 'era', meter: '4/4', bpm: [66, 96, 78], scales: ['phrygian', 'dorian', 'hijaz'], swing: .5, cb: [1, 2], ext: [0],
+    progList: { phrygian: [[0,1,0,1], [0,6,5,1], [0,1,6,0], [0,3,1,0]], dorian: [[0,6,0,6], [0,3,0,6], [0,2,6,0]], hijaz: [[0,1,0,1], [0,1,6,0], [0,3,1,0]] },
+    tracks: 'kick snare perc crash bass chords pad arp lead',
+    kick: ['x.....x...x.....', 'x.....x.x.......'], snare: ['......x.....x...', '...o..x..o..x...'], perc: ['..x...x...x...x.'],
+    bass: 'drone', chords: 'stab', stabs: ['x.......x.......', 'x.....x...x.....'], stabLen: 6, pad: 'drone', arp: 'ostinato',
+    names: { kick: 'Tympanon', snare: 'Frame Drum', perc: 'Krotala (Finger Cymbals)', crash: 'Cymbal', bass: 'Low Drone', chords: 'Kithara', pad: 'Drone', arp: 'Lyre', lead: 'Aulos' } },
+  rome: { name: 'Рим', en: 'Rome', era: true, fam: 'era', meter: '4/4', bpm: [84, 112, 96], scales: ['minor', 'minor', 'dorian', 'major'], swing: .5, cb: [1, 2], ext: [0],
+    progList: { minor: [[0,5,6,0], [0,3,'4M',0], [0,6,5,'4M'], [0,2,6,0], [0,5,2,'4M']], dorian: [[0,6,3,0], [0,3,6,0]], major: [[0,3,4,0], [0,4,5,3], [0,5,3,4]] },
+    tracks: 'kick snare perc crash riser bass chords pad arp lead',
+    kick: ['x...x...x...x...', 'x...x...x.x.x...'], snare: ['....x..x....x.xx', 'x.x.x...x.x.x.xx'], perc: ['x...............................'],
+    bass: 'march', chords: 'sustain', arp: 'ostinato',
+    names: { kick: 'War Drum', snare: 'Field Drum', perc: 'Cymbals', crash: 'Gong', bass: 'Tuba / Low Brass', chords: 'Brass', pad: 'Choir', arp: 'Strings Ostinato', lead: 'Cornu (Horn)' } },
+  medieval: { name: 'Средневековье', en: 'Medieval', era: true, fam: 'era', meter: '6/8', bpm: [84, 116, 100], scales: ['dorian', 'mixolydian', 'minor'], swing: .5, cb: [1, 2], ext: [0],
+    progList: { dorian: [[0,3,0,3], [0,6,0,6], [0,6,3,0], [0,2,6,0], [0,3,6,0]], mixolydian: [[0,6,0,6], [0,6,3,0], [0,3,6,0]], minor: [[0,6,5,6], [0,6,0,6], [0,2,6,0]] },
+    tracks: 'kick snare perc crash bass chords pad arp lead',
+    kick: ['x.....x.....', 'x.....x..x..'], snare: ['...o.....x..', '.....x.....x'], perc: ['..x..x..x..x'],
+    bass: 'sustain', chords: 'stab', stabs: ['x.....x.....', 'x..x..x..x..', 'x.....x..x..'], stabLen: 3, pad: 'drone', arp: 'ostinato',
+    names: { kick: 'Tabor', snare: 'Tabor Rim', perc: 'Tambourine', crash: 'Bell', bass: 'Bass Viol', chords: 'Lute', pad: 'Hurdy-Gurdy Drone', arp: 'Psaltery', lead: 'Recorder / Shawm' } },
+  renaissance: { name: 'Ренессанс', en: 'Renaissance', era: true, fam: 'era', meter: '3/4', bpm: [80, 112, 96], scales: ['minor', 'major', 'dorian'], swing: .5, cb: [1], ext: [0],
+    progList: { minor: [[0,'4M',0,6,2,6,0,'4M'], [0,6,0,'4M',2,6,0,'4M'], [2,6,0,'4M',2,6,0,'4M']], major: [[0,3,0,4,0,3,0,4], [0,4,5,2,3,0,3,4], [0,3,4,0]], dorian: [[0,3,0,6], [0,6,3,0]] },
+    tracks: 'kick snare perc crash bass chords pad arp lead',
+    kick: ['x...........', 'x.......x...'], snare: ['....o...x...', '........x...'], perc: ['o...o...o...', 'x...o...o...'],
+    bass: 'sustain', chords: 'stab', stabs: ['x...x...x...', 'x.......x...', 'x...........'], stabLen: 3, arp: 'ostinato',
+    names: { kick: 'Tabor', snare: 'Tabor Rim', perc: 'Tambourine', crash: 'Cymbal', bass: 'Bass Viol (Sackbut)', chords: 'Lute', pad: 'Viol Consort', arp: 'Harp', lead: 'Recorder (Cornett)' } },
+  industrial: { name: 'Промышленная эпоха', en: 'Industrial', era: true, fam: 'era', meter: '4/4', bpm: [96, 132, 112], scales: ['minor', 'minor', 'major'], swing: .5, cb: [1, 2], ext: [0, 7],
+    progList: { minor: [[0,5,3,'4M'], [0,3,'4M',0], [0,2,5,'4M'], [0,6,5,'4M']], major: [[0,3,4,0], [0,5,3,4], [0,2,3,4]] },
+    tracks: 'kick snare hat perc crash riser bass chords pad arp lead',
+    kick: ['x..x..x.x..x..x.', 'x.....x.x.....x.'], snare: ['....x.......x...', '....x.......x.xx'], hat: 'sixteenths', perc: ['...x.......x....', '..x...x...x...x.'],
+    bass: 'octave8', chords: 'pulse', arp: 'up16',
+    names: { kick: 'Steam Hammer (Low Drum)', snare: 'Military Snare', hat: 'Clockwork Ticks', perc: 'Anvil / Metal', crash: 'Cymbal', bass: 'Low Strings', chords: 'Piano', pad: 'Strings', arp: 'Celesta / Music Box', lead: 'Brass (Cornet)' } },
+  modern: { name: 'Современность', en: 'Modern', era: true, fam: 'era', meter: '4/4', bpm: [90, 128, 108], minor: .75, swing: .5, cb: [1, 2], ext: [0, 7],
+    progs: { minor: 'AFIDB', major: 'abcf' }, tracks: 'kick snare clap hat ohat perc crash riser bass chords pad arp lead',
+    kick: ['x.......x.x.....', 'x......x..x.....'], snare: ['....x.......x...'], clap: ['....x.......x...'], hat: 'straight8', ohat: ['..............x.'], perc: ['x..x..x.....x.x.'],
+    bass: 'octave8', chords: 'pulse', arp: 'up16',
+    names: { kick: 'Kick (Hybrid)', perc: 'Toms / Taiko', bass: 'Synth Bass', chords: 'Piano', pad: 'Strings', arp: 'Synth Arp', lead: 'Lead (Strings / Synth)' } },
+  future: { name: 'Будущее — космос', en: 'Future', era: true, fam: 'era', meter: '4/4', bpm: [80, 124, 100], scales: ['lydian', 'dorian', 'minor'], swing: .5, cb: [2, 1], ext: [7, 9],
+    progList: { lydian: [[0,1,0,1], [0,1,4,0], [0,4,1,0], [0,1,5,4]], dorian: [[0,3,0,3], [0,6,3,0], [0,2,6,3]], minor: [[0,5,2,6], [0,6,5,6], [0,0,5,5]] },
+    tracks: 'kick snare hat perc crash riser bass chords pad arp lead',
+    kick: ['x.......x.......', 'x.........x.....'], snare: ['........x.......'], hat: 'sixteenths', perc: ['..x...x..x...x..', '.x...x....x..x..'],
+    bass: 'sustain', chords: 'sustain', arp: 'up16',
+    names: { kick: 'Sub Kick', snare: 'Glitch Snare', hat: 'Glitch Ticks', perc: 'Blips', crash: 'Impact', bass: 'Sub Bass', chords: 'Glass Chords', pad: 'Atmosphere', arp: 'Sequencer', lead: 'Lead (Theremin-like)' } }
+};
+/* запасные последовательности для модальных ладов, если у стиля нет своих */
+const MODAL = {
+  dorian: [[0,3,0,3], [0,6,3,0], [0,2,6,3], [0,6,0,3], [0,4,6,0]],
+  phrygian: [[0,1,0,1], [0,1,6,0], [0,6,5,1], [0,3,1,0]],
+  mixolydian: [[0,6,3,0], [0,6,0,6], [0,3,6,0], [0,4,6,3]],
+  lydian: [[0,1,0,1], [0,1,4,0], [0,4,1,0], [0,1,5,4]],
+  hijaz: [[0,1,0,1], [0,1,6,0], [0,6,1,0], [0,3,1,0]]
 };
 
 const PROGS = {
@@ -102,7 +173,8 @@ const STRUCT = {
   edm: { short: 'intro8 build8 drop16 outro8', medium: 'intro16 build8 drop16 break16 build8 drop16 outro16', long: 'intro16 build8 drop16 break16 build8 drop16 break8 build4 drop16 outro16' },
   dnb: { short: 'intro16 build8 drop32 outro8', medium: 'intro16 build8 drop32 break16 build8 drop32 outro16', long: 'intro32 build8 drop32 break16 build8 drop32 break8 drop16 outro16' },
   pop: { short: 'intro4 verse8 chorus8 verse8 chorus8 outro4', medium: 'intro4 verse8 pre4 chorus8 verse8 pre4 chorus8 bridge8 chorus8 outro4', long: 'intro8 verse8 pre4 chorus8 verse8 pre4 chorus8 bridge8 pre4 chorus8 chorus8 outro8' },
-  cine: { short: 'intro8 theme8 climax8 outro4', medium: 'intro8 theme8 build8 climax16 break8 climax8 outro8', long: 'intro8 theme16 build8 climax16 break8 theme8 build8 climax16 outro8' }
+  cine: { short: 'intro8 theme8 climax8 outro4', medium: 'intro8 theme8 build8 climax16 break8 climax8 outro8', long: 'intro8 theme16 build8 climax16 break8 theme8 build8 climax16 outro8' },
+  era: { short: 'intro4 theme8 climax8 outro4', medium: 'intro4 theme8 bridge8 climax8 theme8 climax8 outro4', long: 'intro8 theme8 bridge8 climax8 theme8 bridge8 climax16 outro8' }
 };
 
 /* уровни партий по типам секций: 0 нет, 1 легко, 2 полностью */
@@ -124,7 +196,14 @@ const LV_FAM = {
   edm: { intro: { kick: 2, hat: 1, ohat: 1, perc: 1, pad: 1 }, outro: { kick: 2, hat: 2, ohat: 1, perc: 1, bass: 1, pad: 1 } },
   dnb: { intro: { kick: 1, hat: 1, perc: 1, pad: 1, arp: 1 }, outro: { kick: 2, snare: 2, hat: 2, perc: 1, bass: 1, pad: 1 } },
   cine: { intro: { pad: 1, arp: 1 }, outro: { pad: 1, chords: 1, lead: 1 } },
-  pop: { intro: { chords: 1, pad: 1, arp: 1, lead: 1 } }
+  pop: { intro: { chords: 1, pad: 1, arp: 1, lead: 1 } },
+  era: {
+    intro: { pad: 1, lead: 1, perc: 1 },
+    theme: { kick: 1, snare: 1, perc: 1, hat: 1, bass: 1, chords: 1, pad: 2, arp: 1, lead: 2 },
+    bridge: { perc: 1, bass: 1, chords: 2, pad: 2, arp: 2, lead: 1 },
+    climax: { kick: 2, snare: 2, clap: 2, hat: 2, ohat: 1, perc: 2, crash: 2, bass: 2, chords: 2, pad: 2, arp: 2, lead: 2 },
+    outro: { pad: 1, chords: 1, lead: 1 }
+  }
 };
 function level(fam, type, role) {
   const o = LV_FAM[fam] && LV_FAM[fam][type];
@@ -193,10 +272,10 @@ function detectKey(notes, opts) {
   notes.forEach((nt, i) => { w[mod(nt.n, 12)] += Math.min(nt.d / STEP, 8) + (i === 0 ? 1 : 0) + (i === notes.length - 1 ? .5 : 0); });
   const tot = w.reduce((a, b) => a + b, 0) || 1;
   let best = null;
-  const modes = opts.mode ? [opts.mode] : ['minor', 'major'];
+  const modes = opts.mode ? [opts.mode] : (opts.modes || ['minor', 'major']);
   const keys = opts.key != null ? [opts.key] : [...Array(12).keys()];
   for (const mode of modes) for (const k of keys) {
-    const prof = mode === 'major' ? KK_MAJ : KK_MIN;
+    const prof = MINORISH[mode] ? KK_MIN : KK_MAJ;
     const x = prof.map((_, i) => prof[mod(i - k, 12)]);
     const inSc = scaleOf(mode).reduce((a, iv) => a + w[mod(k + iv, 12)], 0) / tot;
     const r = corr(w, x) + (inSc - 1) * 1.2 + (opts.pref === mode ? 0.06 : 0);
@@ -265,7 +344,7 @@ function fitScore(notes, chordAtBar) {
   let s = 0, tw = 0;
   for (const nt of notes) {
     const ch = chordAtBar(Math.floor(nt.t / BAR)); if (!ch) continue;
-    const strong = nt.t % BEAT === 0 ? 1.6 : 1;
+    const strong = nt.t % PULSE === 0 ? 1.6 : 1;
     const w = strong * Math.min(nt.d / STEP, 4); tw += w;
     const pc = mod(nt.n, 12);
     if (ch.pcs.slice(0, 3).includes(pc)) s += w; else if (ch.pcs.includes(pc)) s += .35 * w; else s -= .5 * w;
@@ -286,30 +365,31 @@ function nearestPc(n, pcs, prefer) {
 function structureOf(fam, length) {
   return STRUCT[fam][length].split(' ').map(s => { const m = s.match(/^([a-z]+)(\d+)$/); return { type: m[1], bars: +m[2] }; });
 }
-function chooseProg(st, mode, motif, cb, key, rng) {
-  const pool = (st.progs[mode] || '').split('').filter(k => PROGS[mode][k]);
-  const all = Object.keys(PROGS[mode]);
-  const cands = pool.concat(all.filter(k => !pool.includes(k)));
-  let best = [], scores = [];
-  for (const k of cands) {
-    const arr = PROGS[mode][k];
-    let sc = pool.includes(k) ? 0.35 : 0;
-    if (motif && motif.notes.length) {
-      const ext = 0;
-      sc += fitScore(motif.notes, b => chordOf(key, mode, arr[Math.floor(b / cb) % 4], ext));
-    }
-    sc += rng.f() * 0.25;
-    scores.push({ k, sc });
+function progCandidates(st, mode) {
+  if (st.progList && st.progList[mode]) return st.progList[mode].map(arr => ({ arr, pref: true }));
+  if (PROGS[mode]) {
+    const pool = ((st.progs && st.progs[mode]) || '').split('').filter(k => PROGS[mode][k]);
+    return Object.keys(PROGS[mode]).map(k => ({ arr: PROGS[mode][k], pref: pool.includes(k) }));
   }
+  return (MODAL[mode] || MODAL.dorian).map(arr => ({ arr, pref: true }));
+}
+function chooseProg(st, mode, motif, cb, key, rng) {
+  const scores = progCandidates(st, mode).map(c => {
+    let sc = c.pref ? 0.35 : 0;
+    if (motif && motif.notes.length) sc += fitScore(motif.notes, b => chordOf(key, mode, c.arr[Math.floor(b / cb) % c.arr.length], 0));
+    return { arr: c.arr, sc: sc + rng.f() * 0.25 };
+  });
   scores.sort((a, b) => b.sc - a.sc);
-  best = scores[0].k;
-  return best;
+  return scores[0].arr;
 }
 function altProg(st, mode, main, rng) {
-  const pool = (st.progs[mode] || '').split('').concat(Object.keys(PROGS[mode]));
-  const m = PROGS[mode][main];
-  const opts = pool.filter(k => k !== main && PROGS[mode][k] && String(PROGS[mode][k][0]) !== String(m[0]) && new Set(PROGS[mode][k]).size > 1);
-  return opts.length ? rng.ch(opts.slice(0, 4)) : main;
+  const c = progCandidates(st, mode);
+  const opts = c.filter(x => x.arr !== main && String(x.arr[0]) !== String(main[0]) && new Set(x.arr.map(String)).size > 1);
+  const pref = opts.filter(x => x.pref);
+  const pool = (pref.length ? pref : opts).slice(0, 4);
+  if (pool.length) return rng.ch(pool).arr;
+  const other = c.filter(x => x.arr !== main);
+  return other.length ? rng.ch(other).arr : main;
 }
 
 function generate(o) {
@@ -319,20 +399,23 @@ function generate(o) {
   const salts = o.salts || {};
   const dens = { low: .6, mid: 1, high: 1.4 }[o.energy || 'mid'] || 1;
   const rH = RNG(seed, 'harm', salts.chords || 0);
+  const meter = METERS[o.meter] ? o.meter : (st.meter || '4/4');
+  BAR = METERS[meter].bar; SPB = METERS[meter].spb; PULSE = METERS[meter].pulse;
   const stepT = o.step || 48;
   const motif0 = parseMotif(o.motifText || '', stepT, o.fl !== false);
   const hasMotif = motif0.notes.length > 0;
 
   // тональность и лад
   let key = (o.key === 'auto' || o.key == null) ? null : +o.key;
-  let mode = (o.mode === 'auto' || !o.mode) ? null : o.mode;
-  const pref = rH.f() < st.minor ? 'minor' : 'major';
+  let mode = (o.mode === 'auto' || !o.mode || !SCALES[o.mode]) ? null : o.mode;
+  const modeList = st.scales ? Array.from(new Set(st.scales)) : ['minor', 'major'];
+  const pref = st.scales ? rH.ch(st.scales) : (rH.f() < st.minor ? 'minor' : 'major');
   if (hasMotif && motif0.notes.length >= 2 && (key == null || mode == null)) {
-    const d = detectKey(motif0.notes, { key, mode, pref });
+    const d = detectKey(motif0.notes, { key, mode, pref, modes: modeList });
     if (key == null) key = d.key; if (mode == null) mode = d.mode;
   }
   if (mode == null) mode = pref;
-  if (key == null) key = rH.ch(mode === 'minor' ? [9, 0, 2, 4, 5, 7, 11, 1, 6] : [0, 2, 5, 7, 9, 10, 3]);
+  if (key == null) key = rH.ch(MINORISH[mode] ? [9, 0, 2, 4, 5, 7, 11, 1, 6] : [0, 2, 5, 7, 9, 10, 3]);
 
   const bpm = clamp(Math.round(o.bpm || st.bpm[2]), 50, 220);
   const cb = rH.ch(st.cb);
@@ -346,9 +429,8 @@ function generate(o) {
     const notes = motif0.notes.filter(n => n.t < lim).map(n => Object.assign({}, n, { d: Math.min(n.d, lim - n.t) }));
     motif = { notes, Lb };
   }
-  const mainK = chooseProg(st, mode, motif, cb, key, rH);
-  const altK = altProg(st, mode, mainK, rH);
-  const progs = { A: PROGS[mode][mainK], B: PROGS[mode][altK], P: mode === 'minor' ? [5, 6, 5, 6] : [3, 4, 3, 4] };
+  const mainP = chooseProg(st, mode, motif, cb, key, rH);
+  const progs = { A: mainP, B: altProg(st, mode, mainP, rH), P: MINORISH[mode] ? [5, 6, 5, 6] : [3, 4, 3, 4] };
 
   // структура
   const plan = structureOf(fam, o.length || 'medium');
@@ -365,7 +447,7 @@ function generate(o) {
   const chords = [];
   for (const s of sections) {
     const arr = progs[s.prog], c = s.prog === 'P' ? 1 : cb;
-    for (let i = 0; i < s.bars; i++) chords[s.b0 + i] = chordOf(key, mode, arr[Math.floor(i / c) % 4], ext);
+    for (let i = 0; i < s.bars; i++) chords[s.b0 + i] = chordOf(key, mode, arr[Math.floor(i / c) % arr.length], ext);
   }
   const voicing = []; let pv = null;
   for (let b = 0; b < totalBars; b++) { pv = voiceChord(chords[b].pcs, pv, 55, 79); voicing[b] = pv; }
@@ -407,8 +489,9 @@ function generate(o) {
     id: t.id, grp: t.grp, gm: t.gm, name: (st.names && st.names[t.id]) || t.name, notes: tracks[t.id]
   }));
   return {
-    style: o.style, styleName: st.name, bpm, key, mode, keyName: NAMES[key] + (mode === 'minor' ? 'm' : ''),
-    keyLong: NAMES[key] + (mode === 'minor' ? ' minor' : ' major'), cb, sections, chords, totalBars, ticks: totalBars * BAR,
+    style: o.style, styleName: st.name, styleFile: st.en || st.name, era: !!st.era, bpm, key, mode, modeRu: MODE_RU[mode],
+    keyName: NAMES[key] + MODE_SFX[mode], keyLong: NAMES[key] + ' ' + mode, meter, bar: BAR, spb: SPB, pulse: PULSE,
+    cb, sections, chords, totalBars, ticks: totalBars * BAR,
     prog: { main: progs.A.map(d => chordOf(key, mode, d, ext).name), alt: progs.B.map(d => chordOf(key, mode, d, ext).name), mainRoman: progs.A.map(d => chordOf(key, mode, d, ext).roman) },
     motif: { notes: motif.notes, generated: motifGenerated, text: motifGenerated ? motifToText(motif.notes, STEP, o.fl !== false) : null, errors: motif0.errors },
     tracks: list, fl: o.fl !== false
@@ -421,11 +504,13 @@ function inventMotif(r, fam, key, mode, chordAt) {
     edm: ['x..x..x...x..x..', 'x.x.x...x.x.x...', 'x..x..x.x.x.x...'],
     dnb: ['x..x..x...x..x..', 'x.x.x...x.x.x...'],
     pop: ['x...x...x.x.x...', 'x.......x...x.x.', 'x...x.x.x.......', 'x.x.x...x...x...'],
-    cine: ['x.......x...x...', 'x...........x...', 'x.......x.x.x...']
+    cine: ['x.......x...x...', 'x...........x...', 'x.......x.x.x...'],
+    era: ['x...x...x.x.x...', 'x.......x...x.x.', 'x.x.x...x.......', 'x..x..x.x.......']
   }[fam];
-  const r1 = r.ch(R), r2 = r.p(.55) ? r1 : r.ch(R);
+  const RM = SPB === 12 ? (PULSE === 144 ? ['x.....x.....', 'x..x..x.....', 'x.xx..x..x..', 'x..x.xx.....'] : ['x...x...x...', 'x.x.x...x...', 'x.....x.x...', 'x...x.x.x.x.']) : R;
+  const r1 = r.ch(RM), r2 = r.p(.55) ? r1 : r.ch(RM);
   const pos = [];
-  [r1, r2].forEach((row, b) => { for (let i = 0; i < 16; i++) if (row[i] === 'x') pos.push(b * BAR + i * STEP); });
+  [r1, r2].forEach((row, b) => { row = adapt(row); for (let i = 0; i < SPB; i++) if (row[i] === 'x') pos.push(b * BAR + i * STEP); });
   const notes = []; const ch0 = chordAt(0);
   let n = nearestPc(72, ch0.pcs.slice(0, 3), r.ch([ch0.pcs[0], ch0.pcs[1], ch0.pcs[2]]));
   for (let i = 0; i < pos.length; i++) {
@@ -435,7 +520,7 @@ function inventMotif(r, fam, key, mode, chordAt) {
       const step = r.pick([0, 1, -1, 2, -2, 3, -3], [.1, .3, .3, .12, .12, .03, .03]);
       n = fromDia(toDia(n, key, mode).d + step, key, mode);
       const ch = chordAt(Math.floor(t / BAR));
-      if (t % BEAT === 0 && ch) { const a = nearestPc(n, ch.pcs.slice(0, 3)); if (Math.abs(a - n) <= 2) n = a; }
+      if (t % PULSE === 0 && ch) { const a = nearestPc(n, ch.pcs.slice(0, 3)); if (Math.abs(a - n) <= 2) n = a; }
       while (n > 81) n -= 12; while (n < 64) n += 12;
     }
     notes.push({ t, d, n, v: 100 });
@@ -446,13 +531,21 @@ function inventMotif(r, fam, key, mode, chordAt) {
 }
 
 /* барабаны */
-function pat16(p, bar) { const L = p.length / 16; const off = (bar % L) * 16; return p.slice(off, off + 16); }
+/* паттерн из 16 или 12 шагов приводится к текущему размеру: 4/4 → 16 шагов, 3/4 и 6/8 → 12 */
+function adapt(p) {
+  if (p.length % SPB === 0) return p;
+  const src = p.length % 16 === 0 ? 16 : p.length % 12 === 0 ? 12 : p.length;
+  let out = '';
+  for (let o = 0; o < p.length; o += src) { const bar = p.slice(o, o + src); out += SPB < src ? bar.slice(0, SPB) : (bar + bar).slice(0, SPB); }
+  return out;
+}
+function patStep(p, bar) { p = adapt(p); const L = p.length / SPB; const off = (bar % L) * SPB; return p.slice(off, off + SPB); }
 function velOf(c) { return c === 'X' ? 118 : c === 'x' ? 100 : c === 'o' ? 52 : 0; }
 function tilePattern(C, role, p, s, lvl, scale) {
   const r = C.rng(role, 'hum', s.type);
   for (let b = 0; b < s.bars; b++) {
-    const row = pat16(p, b);
-    for (let i = 0; i < 16; i++) {
+    const row = patStep(p, b);
+    for (let i = 0; i < SPB; i++) {
       const c = row[i]; if (c === '.') continue;
       let v = velOf(c) * (lvl === 1 ? .78 : 1) * (scale || 1) + (r.f() - .5) * 10;
       C.add(role, s.t0 + b * BAR + i * STEP, STEP, DRUM, v);
@@ -461,9 +554,9 @@ function tilePattern(C, role, p, s, lvl, scale) {
 }
 const GEN = {
   kick(C, s, lvl) {
-    if (s.type === 'build') { const nb = Math.max(1, Math.floor(s.bars * .75)); for (let b = 0; b < nb; b++) for (let q = 0; q < 4; q++) C.add('kick', s.t0 + b * BAR + q * BEAT, STEP, DRUM, 92 + b * 2); return; }
+    if (s.type === 'build') { const nb = Math.max(1, Math.floor(s.bars * .75)); for (let b = 0; b < nb; b++) for (let q = 0; q * PULSE < BAR; q++) C.add('kick', s.t0 + b * BAR + q * PULSE, STEP, DRUM, 92 + b * 2); return; }
     const r = C.rng('kick', s.type);
-    const p = lvl === 1 ? (C.fam === 'edm' || C.fam === 'dnb' ? 'x.......x.......' : 'x...............') : r.ch(C.st.kick);
+    const p = lvl === 1 ? (C.fam === 'edm' || C.fam === 'dnb' ? ('x' + '.'.repeat(SPB / 2 - 1)).repeat(2) : 'x' + '.'.repeat(SPB - 1)) : r.ch(C.st.kick);
     tilePattern(C, 'kick', p, s, lvl);
   },
   snare(C, s, lvl) {
@@ -484,26 +577,27 @@ const GEN = {
     if (C.st.ghost && lvl === 2) {
       for (let b = 0; b < s.bars; b++) {
         const rg = C.rng('snare', 'ghost', s.type, b % 4);
-        for (const i of [7, 10, 15]) if (rg.p(.28 * C.dens)) C.add('snare', s.t0 + b * BAR + i * STEP, STEP, DRUM, 42 + rg.i(0, 10));
+        for (const i of [7, 10, 15].filter(i => i < SPB)) if (rg.p(.28 * C.dens)) C.add('snare', s.t0 + b * BAR + i * STEP, STEP, DRUM, 42 + rg.i(0, 10));
       }
     }
   },
   clap(C, s, lvl) { if (!C.st.clap) return; const r = C.rng('clap', s.type); tilePattern(C, 'clap', r.ch(C.st.clap), s, lvl, lvl === 1 ? .85 : 1); },
   ohat(C, s, lvl) {
     if (!C.st.ohat) return; const r = C.rng('ohat', s.type); const p = r.ch(C.st.ohat);
-    for (let b = 0; b < s.bars; b++) { if (lvl === 1 && b % 2) continue; const row = pat16(p, b); for (let i = 0; i < 16; i++) if (row[i] !== '.') C.add('ohat', s.t0 + b * BAR + i * STEP, 2 * STEP, DRUM, velOf(row[i]) * (lvl === 1 ? .7 : .9)); }
+    for (let b = 0; b < s.bars; b++) { if (lvl === 1 && b % 2) continue; const row = patStep(p, b); for (let i = 0; i < SPB; i++) if (row[i] !== '.') C.add('ohat', s.t0 + b * BAR + i * STEP, 2 * STEP, DRUM, velOf(row[i]) * (lvl === 1 ? .7 : .9)); }
   },
   perc(C, s, lvl) { if (!C.st.perc) return; const r = C.rng('perc', s.type); tilePattern(C, 'perc', r.ch(C.st.perc), s, lvl, .85); },
   hat(C, s, lvl) {
     const kind = C.st.hat; if (!kind) return;
     const r = C.rng('hat', s.type, lvl);
+    if (kind === 'pat') { tilePattern(C, 'hat', r.ch(C.st.hatPats), s, lvl, .8); return; }
     const phrase = [];
     for (let b = 0; b < 4; b++) {
       const bar = [];
       const push = (t, v) => bar.push({ t, v });
       if (kind === 'trap' || kind === 'drill') {
-        const mask = kind === 'drill' ? 'x..x..x.x..x..x.' : 'x.x.x.x.x.x.x.x.';
-        for (let i = 0; i < 16; i++) {
+        const mask = adapt(kind === 'drill' ? 'x..x..x.x..x..x.' : 'x.x.x.x.x.x.x.x.');
+        for (let i = 0; i < SPB; i++) {
           if (mask[i] === 'x') push(i * STEP, i % 4 === 0 ? 96 : 78);
           else if (lvl === 2 && kind === 'trap' && i % 2 && r.p(.2 * C.dens)) push(i * STEP, 62);
         }
@@ -511,7 +605,7 @@ const GEN = {
         if (roll) {
           const rate = kind === 'drill' ? r.ch([16, 32]) : r.ch([12, 16, 8, 12]);
           const len = r.p(.5) ? BEAT : BEAT / 2;
-          const start = r.ch([3 * BEAT, 3 * BEAT + BEAT / 2, 2 * BEAT + BEAT / 2]);
+          const start = r.ch([BAR - BEAT, BAR - BEAT / 2, BAR - 1.5 * BEAT]);
           const end = Math.min(BAR, start + len);
           for (let k = bar.length - 1; k >= 0; k--) if (bar[k].t >= start && bar[k].t < end) bar.splice(k, 1);
           let j = 0; const N = Math.round((end - start) / rate);
@@ -519,14 +613,14 @@ const GEN = {
         }
       } else if (kind === 'straight8' || kind === 'soft8') {
         const soft = kind === 'soft8' ? .72 : 1;
-        for (let i = 0; i < 16; i += lvl === 1 ? 4 : 2) push(i * STEP, (i % 4 === 0 ? 96 : 66) * soft);
-        if (lvl === 2) for (let i = 1; i < 16; i += 2) if (r.p(.12 * C.dens)) push(i * STEP, 40);
+        for (let i = 0; i < SPB; i += lvl === 1 ? 4 : 2) push(i * STEP, (i % 4 === 0 ? 96 : 66) * soft);
+        if (lvl === 2) for (let i = 1; i < SPB; i += 2) if (r.p(.12 * C.dens)) push(i * STEP, 40);
       } else if (kind === 'sixteenths') {
         const acc = [88, 46, 66, 46];
-        for (let i = 0; i < 16; i++) { if (lvl === 1 && i % 4 !== 2) continue; push(i * STEP, acc[i % 4] + (r.f() - .5) * 8); }
+        for (let i = 0; i < SPB; i++) { if (lvl === 1 && i % 4 !== 2) continue; push(i * STEP, acc[i % 4] + (r.f() - .5) * 8); }
       } else if (kind === 'dnb') {
-        for (let i = 0; i < 16; i += 2) push(i * STEP, i % 4 === 0 ? 90 : 70);
-        if (lvl === 2) for (let i = 1; i < 16; i += 2) if (r.p(.3 * C.dens)) push(i * STEP, 45);
+        for (let i = 0; i < SPB; i += 2) push(i * STEP, i % 4 === 0 ? 90 : 70);
+        if (lvl === 2) for (let i = 1; i < SPB; i += 2) if (r.p(.3 * C.dens)) push(i * STEP, 45);
       }
       bar.sort((a, b2) => a.t - b2.t);
       phrase.push(bar);
@@ -538,19 +632,20 @@ const GEN = {
     const lo = kind === '808' ? 34 : kind === 'reese' || kind === 'sustain' ? 31 : 36;
     const bn = pc => lo + mod(pc - lo, 12);
     if (kind === 'sustain') { for (const sp of spansOf(C, s)) C.add('bass', sp.t, sp.len, bn(C.chords[sp.b].root), lvl === 1 ? 80 : 96); return; }
+    if (kind === 'drone') { const r0 = 31 + mod(C.key - 31, 12); for (let b = 0; b < s.bars; b += 2) C.add('bass', s.t0 + b * BAR, Math.min(2, s.bars - b) * BAR, r0, lvl === 1 ? 78 : 92); return; }
     for (let b = 0; b < s.bars; b++) {
       const abs = s.b0 + b, ch = C.chords[abs], nx = C.chords[abs + 1] || ch, t0 = s.t0 + b * BAR;
       const root = bn(ch.root), add = (t, d, n, v) => C.add('bass', t0 + t, d, n, v);
       const kicks = () => {
         let k = C.tracks.kick.filter(n => n.t >= t0 && n.t < t0 + BAR).map(n => n.t - t0);
-        if (!k.length) { const row = pat16(C.st.kick[0], b); for (let i = 0; i < 16; i++) if (row[i] !== '.') k.push(i * STEP); }
+        if (!k.length) { const row = patStep(C.st.kick[0], b); for (let i = 0; i < SPB; i++) if (row[i] !== '.') k.push(i * STEP); }
         if (!k.includes(0)) k.unshift(0);
         return k.sort((a, c) => a - c);
       };
       if (kind === '808') {
         let pos = lvl === 1 ? [0] : kicks();
         const glide = lvl === 2 && b % 2 === 1 && r.p(C.st.glide * C.dens);
-        const g = 14 * STEP;
+        const g = (SPB - 2) * STEP;
         if (glide) pos = pos.filter(p => p < g);
         pos.forEach((p, i) => {
           let end = i + 1 < pos.length ? pos[i + 1] : BAR;
@@ -559,19 +654,21 @@ const GEN = {
         });
         if (glide) add(g, 2 * STEP, root + r.ch([12, 12, 7, 10]), 104);
       } else if (kind === 'offbeat') {
-        for (const i of [2, 6, 10, 14]) add(i * STEP, 36, i === 14 && r.p(.35) ? root + 12 : root, lvl === 1 ? 80 : 100);
+        for (let i = 2; i < SPB; i += 4) add(i * STEP, 36, i === SPB - 2 && r.p(.35) ? root + 12 : root, lvl === 1 ? 80 : 100);
       } else if (kind === 'deep') {
-        const p = C.rng('bass', 'deeppat', s.type).ch(['x..x..x...x.x...', 'x.....x.x..x..x.', 'x..x....x.x..x..']);
-        for (let i = 0; i < 16; i++) if (p[i] === 'x') { const iv = i === 0 ? 0 : r.ch([0, 0, 12, ch.rel[2], ch.rel[1] + 12]); add(i * STEP, 2 * STEP, root + iv, 96); }
+        const p = adapt(C.rng('bass', 'deeppat', s.type).ch(['x..x..x...x.x...', 'x.....x.x..x..x.', 'x..x....x.x..x..']));
+        for (let i = 0; i < SPB; i++) if (p[i] === 'x') { const iv = i === 0 ? 0 : r.ch([0, 0, 12, ch.rel[2], ch.rel[1] + 12]); add(i * STEP, 2 * STEP, root + iv, 96); }
       } else if (kind === 'rolling') {
-        for (let i = 0; i < 16; i++) { if (i % 4 === 0) continue; if (lvl === 1 && i % 2) continue; add(i * STEP, 18, root + (r.p(.12) ? 12 : 0), i % 4 === 2 ? 104 : 82); }
+        for (let i = 0; i < SPB; i++) { if (i % 4 === 0) continue; if (lvl === 1 && i % 2) continue; add(i * STEP, 18, root + (r.p(.12) ? 12 : 0), i % 4 === 2 ? 104 : 82); }
       } else if (kind === 'reese') {
         if (lvl === 1) add(0, BAR, root, 96);
-        else { add(0, 10 * STEP, root, 104); const nr = bn(nx.root); add(10 * STEP, 6 * STEP, (abs % 4 === 3 && nr !== root) ? nr : root + r.ch([0, 0, 7, 12]), 98); }
+        else { const sp = Math.round(SPB * .625) * STEP; add(0, sp, root, 104); const nr = bn(nx.root); add(sp, BAR - sp, (abs % 4 === 3 && nr !== root) ? nr : root + r.ch([0, 0, 7, 12]), 98); }
       } else if (kind === 'octave8') {
-        for (let i = 0; i < 16; i += 2) add(i * STEP, 2 * STEP - 6, root + (i % 8 === 6 ? 12 : 0), i % 4 === 0 ? 102 : 86);
+        for (let i = 0; i < SPB; i += 2) add(i * STEP, 2 * STEP - 6, root + (i % 8 === 6 ? 12 : 0), i % 4 === 0 ? 102 : 86);
+      } else if (kind === 'march') {
+        for (let q = 0; q * PULSE < BAR; q++) { if (lvl === 1 && q) continue; let n = q % 2 ? root + ch.rel[2] : root; if (n > lo + 14) n -= 12; add(q * PULSE, lvl === 1 ? BAR - 8 : Math.round(PULSE * .6), n, q === 0 ? 104 : 88); }
       } else if (kind === 'pop' || kind === 'boombap') {
-        const pos = lvl === 1 ? [0, 8 * STEP] : Array.from(new Set(kicks().concat(kind === 'pop' ? [6 * STEP] : []))).sort((a, c) => a - c);
+        const pos = lvl === 1 ? [0, Math.floor(SPB / 2) * STEP] : Array.from(new Set(kicks().concat(kind === 'pop' ? [6 * STEP] : []))).sort((a, c) => a - c);
         const nr = bn(nx.root);
         pos.forEach((p, i) => {
           const end = i + 1 < pos.length ? pos[i + 1] : BAR;
@@ -579,12 +676,12 @@ const GEN = {
           let n = root; if (i > 0 && r.p(.3)) n = root + r.ch([12, ch.rel[2]]);
           add(p, d, n, i === 0 ? 106 : 92);
         });
-        if (lvl === 2 && nr !== root && !pos.includes(14 * STEP)) {
+        if (lvl === 2 && nr !== root && !pos.includes((SPB - 2) * STEP)) {
           const appr = fromDia(toDia(nr, C.key, C.mode).d + (nr > root ? -1 : 1), C.key, C.mode);
-          add(14 * STEP, 2 * STEP - 4, appr, 84);
+          add((SPB - 2) * STEP, 2 * STEP - 4, appr, 84);
         }
       } else if (kind === 'dembow') {
-        for (const i of [0, 3, 6, 8, 11, 14]) add(i * STEP, 2 * STEP, (i === 6 || i === 14) ? root + ch.rel[2] : root, i % 8 === 0 ? 104 : 90);
+        for (const i of [0, 3, 6, 8, 11, 14].filter(i => i < SPB)) add(i * STEP, 2 * STEP, (i === 6 || i === 14) ? root + ch.rel[2] : root, i % 8 === 0 ? 104 : 90);
       }
     }
   },
@@ -596,17 +693,23 @@ const GEN = {
       const abs = s.b0 + b, v = C.voicing[abs], t0 = s.t0 + b * BAR;
       if (kind === 'strum') {
         const re = C.rng('chords', 'strum', s.type, b % 2).p(.6);
-        v.forEach((n, j) => { const off = j * 5; C.add('chords', t0 + off, (re ? 10 * STEP : BAR) - off, n, 78 - j * 3); if (re) C.add('chords', t0 + 10 * STEP + off, 6 * STEP - off, n, 66); });
+        const sp = Math.round(SPB * .625) * STEP;
+        v.forEach((n, j) => { const off = j * 5; C.add('chords', t0 + off, (re ? sp : BAR) - off, n, 78 - j * 3); if (re) C.add('chords', t0 + sp + off, BAR - sp - off, n, 66); });
       } else if (kind === 'pulse') {
-        const stp = lvl === 1 ? 8 : 2;
-        for (let i = 0; i < 16; i += stp) v.forEach(n => C.add('chords', t0 + i * STEP, stp * STEP - 6, n, i % 4 === 0 ? 88 : 72));
+        const stp = lvl === 1 ? SPB / 2 : 2;
+        for (let i = 0; i < SPB; i += stp) v.forEach(n => C.add('chords', t0 + i * STEP, stp * STEP - 6, n, i % 4 === 0 ? 88 : 72));
       } else if (kind === 'stab') {
-        const p = r.ch(C.st.stabs), L = (C.st.stabLen || 2) * STEP;
-        for (let i = 0; i < 16; i++) if (p[i] === 'x') v.forEach(n => C.add('chords', t0 + i * STEP, L, n, lvl === 1 ? 72 : 94));
+        const p = adapt(r.ch(C.st.stabs)), L = (C.st.stabLen || 2) * STEP;
+        for (let i = 0; i < SPB; i++) if (p[i] === 'x') v.forEach(n => C.add('chords', t0 + i * STEP, L, n, lvl === 1 ? 72 : 94));
       }
     }
   },
   pad(C, s, lvl) {
+    if (C.st.pad === 'drone') {
+      const r0 = 43 + mod(C.key - 43, 12);
+      for (let b = 0; b < s.bars; b += 4) for (const n of [r0, r0 + 7, r0 + 12]) C.add('pad', s.t0 + b * BAR, Math.min(4, s.bars - b) * BAR, n, lvl === 1 ? 58 : 70);
+      return;
+    }
     for (const sp of spansOf(C, s)) {
       const ch = C.chords[sp.b], r0 = 48 + mod(ch.root - 48, 12);
       const ns = [r0, r0 + ch.rel[2], r0 + 12 + ch.rel[1]]; if (ch.rel[3] != null) ns.push(r0 + 12 + ch.rel[3]); else ns.push(r0 + 12 + ch.rel[2]);
@@ -622,8 +725,8 @@ const GEN = {
       const v0 = lvl === 1 ? 66 : 84;
       if (kind === 'cowbell') {
         const base = 72 + mod(ch.root - 72, 12), seq = [0, ch.rel[2], 12, ch.rel[1] + 12, ch.rel[2], 0];
-        let j = 0; const p = 'x..x..x.x..x..x.';
-        for (let i = 0; i < 16; i++) if (p[i] === 'x') C.add('arp', t0 + i * STEP, 2 * STEP, base + seq[j++ % seq.length], i % 8 === 0 ? 100 : 84);
+        let j = 0; const p = adapt('x..x..x.x..x..x.');
+        for (let i = 0; i < SPB; i++) if (p[i] === 'x') C.add('arp', t0 + i * STEP, 2 * STEP, base + seq[j++ % seq.length], i % 8 === 0 ? 100 : 84);
         continue;
       }
       const up = pool.concat([pool[0] + 12]);
@@ -728,7 +831,7 @@ function genCrashRiser(C, has) {
   C.sections.forEach((s, i) => {
     if (has.has('crash')) {
       const prev = C.sections[i - 1];
-      if (CLIMAX.includes(s.type) || (s.type === 'verse' && prev && prev.type !== 'verse' && r.p(.5)) || (C.fam !== 'beat' && s.type === 'theme')) C.add('crash', s.t0, BAR, DRUM, 112);
+      if (CLIMAX.includes(s.type) || (s.type === 'verse' && prev && prev.type !== 'verse' && r.p(.5)) || (C.fam === 'cine' && s.type === 'theme')) C.add('crash', s.t0, BAR, DRUM, 112);
     }
     if (has.has('riser') && (s.type === 'build' || s.type === 'pre')) C.add('riser', s.t0, s.bars * BAR, DRUM, 100);
   });
@@ -776,6 +879,16 @@ function cleanup(arr) {
 }
 
 /* ---------- разбор описания ---------- */
+const ERA_WORDS = [
+  ['rome', /(?<![а-я])рим|roman|(?<![a-z])rome|легион|гладиатор|цезар|империя рим/],
+  ['antiquity', /антич|древнегреч|(?<![а-я])греч|эллин|спарт|афин|олимп|greek|greece|antiquity|египет|egypt|месопотам|вавилон/],
+  ['medieval', /средневек|средние века|medieval|рыцар|knight|замок|castle|таверн|tavern|феодал|крестов|викинг|viking/],
+  ['renaissance', /ренессанс|возрожден|renaissance|барокко|baroque|тюдор|tudor/],
+  ['industrial', /промышлен|индустриал|industrial|паров|steam|викториан|victorian|(?<![a-z])xix|19[\s-]*век|фабрик|завод/],
+  ['future', /будущ|future|космос|космич|(?<![a-z])space|sci-?fi|фантаст|межпланет|звездол|галакт|киберпанк|cyberpunk/],
+  ['ancient', /первобыт|каменн[а-я]* век|пещер|племен|tribal|stone age|primitive|prehistoric|шаман|(?<![а-я])древн(?!егреч)/],
+  ['modern', /современн|(?<![a-z])modern|(?<![a-z])xx(i)?[\s-]*век|20[\s-]*век/]
+];
 const STYLE_WORDS = [
   ['phonk', /фонк|phonk/], ['drill', /дрил|drill/], ['trap', /тр[эеа]п|trap/],
   ['lofi', /ло[уў]?-?фай|lo-?\s?fi|чилхоп|chill\s?hop/], ['deephouse', /(?<![а-яa-z])дип|deep[\s-]?house/],
@@ -790,20 +903,29 @@ const STYLE_WORDS = [
 function parseDescription(txt) {
   const raw = String(txt || ''), t = ' ' + raw.toLowerCase().replace(/ё/g, 'е') + ' ';
   const res = { labels: [] };
-  let bestPos = Infinity;
-  for (const [id, re] of STYLE_WORDS) { const m = t.match(re); if (m && m.index < bestPos) { bestPos = m.index; res.style = id; } }
-  if (res.style) res.labels.push('стиль ' + STYLES[res.style].name);
+  const first = list => { let best = null; for (const [id, re] of list) { const m = t.match(re); if (m && (!best || m.index < best.i)) best = { id, i: m.index }; } return best; };
+  const genre = first(STYLE_WORDS);
+  const eras = ERA_WORDS.map(([id, re]) => { const m = t.match(re); return m ? { id, i: m.index } : null; }).filter(Boolean).sort((a, b) => a.i - b.i);
+  // конкретная эпоха важнее общего «древний»; «современный трэп» — это жанр, а не эпоха
+  let era = eras.find(x => x.id !== 'ancient' && x.id !== 'modern') || eras.find(x => x.id === 'ancient') || eras.find(x => x.id === 'modern');
+  if (era && era.id === 'modern' && genre) era = null;
+  res.style = era ? era.id : genre ? genre.id : undefined;
+  if (res.style) res.labels.push((STYLES[res.style].era ? 'эпоха ' : 'стиль ') + STYLES[res.style].name);
   let m = t.match(/(\d{2,3})\s*(bpm|бпм|bmp|уд)/);
   if (!m) { const all = [...t.matchAll(/(?<![\d.])(\d{2,3})(?![\d]|\s*-?\s*(х|x|s|е|ые|ых|%|мин|сек|такт|bar))/g)].map(q => +q[1]).filter(v => v >= 60 && v <= 200); if (all.length) m = [0, all[0]]; }
   if (m) { res.bpm = clamp(+m[1], 50, 220); res.labels.push(res.bpm + ' BPM'); }
   const RUK = { 'до': 0, 'ре': 2, 'ми': 4, 'фа': 5, 'соль': 7, 'ля': 9, 'си': 11 };
-  let km = t.match(/(?<![а-я])(до|ре|ми|фа|соль|ля|си)[\s-]*(диез|бемоль)?[\s-]*(минор|мажор)/);
-  if (km) { res.key = mod(RUK[km[1]] + (km[2] === 'диез' ? 1 : km[2] === 'бемоль' ? -1 : 0), 12); res.mode = km[3] === 'минор' ? 'minor' : 'major'; }
+  const MODEW = [['mixolydian', /миксолид|mixolyd/], ['dorian', /дорийск|dorian/], ['phrygian', /фригийск|phrygian/], ['lydian', /(?<!миксо)лидийск|(?<!mixo)lydian/], ['hijaz', /хиджаз|hijaz|восточн|арабск|arab/]];
+  const modal = MODEW.find(([, re]) => re.test(t));
+  let km = t.match(/(?<![а-я])(до|ре|ми|фа|соль|ля|си)[\s-]*(диез|бемоль)?[\s-]*(минор|мажор|дорийск|фригийск|миксолидийск|лидийск|хиджаз)/);
+  if (km) { res.key = mod(RUK[km[1]] + (km[2] === 'диез' ? 1 : km[2] === 'бемоль' ? -1 : 0), 12); res.mode = km[3] === 'минор' ? 'minor' : km[3] === 'мажор' ? 'major' : null; }
   else {
-    km = raw.match(/(?<![A-Za-z])([A-G])(#|b|♯|♭)?\s?(minor|major|min|maj|moll|dur|m)(?![A-Za-z])/);
-    if (km) { res.key = mod(EN[km[1].toLowerCase()] + (km[2] === '#' || km[2] === '♯' ? 1 : km[2] ? -1 : 0), 12); res.mode = /^(m|min|minor|moll)$/.test(km[3]) ? 'minor' : 'major'; }
+    km = raw.match(/(?<![A-Za-z])([A-G])(#|b|♯|♭)?\s?(minor|major|min|maj|moll|dur|m|dorian|phrygian|mixolydian|lydian)(?![A-Za-z])/);
+    if (km) { res.key = mod(EN[km[1].toLowerCase()] + (km[2] === '#' || km[2] === '♯' ? 1 : km[2] ? -1 : 0), 12); res.mode = /^(m|min|minor|moll)$/.test(km[3]) ? 'minor' : /^(maj|major|dur)$/.test(km[3]) ? 'major' : null; }
   }
-  if (res.key != null) res.labels.push('тональность ' + NAMES[res.key] + (res.mode === 'minor' ? 'm' : ''));
+  if (modal) res.mode = modal[0];
+  if (res.key != null) { if (!res.mode) delete res.mode; res.labels.push('тональность ' + NAMES[res.key] + (res.mode ? MODE_SFX[res.mode] : '')); }
+  else if (modal) res.labels.push('лад ' + MODE_RU[modal[0]]);
   else {
     if (/минор|minor/.test(t)) res.mode = 'minor'; else if (/мажор|major/.test(t)) res.mode = 'major';
     else if (/грус|мрач|т[её]мн|dark|sad|тоск|меланх|melanch|тревож|агресс|aggress|зл[оа]|ж[её]стк|ночн|night|хоррор|horror|страш|холодн|депресс/.test(t)) res.mode = 'minor';
@@ -816,6 +938,10 @@ function parseDescription(txt) {
   if (/коротк|short|набросок|демк|сниппет|snippet/.test(t)) res.length = 'short';
   else if (/длинн|полн[ыо]|long|full|расширен|extended/.test(t)) res.length = 'long';
   if (res.length) res.labels.push(res.length === 'short' ? 'коротко' : 'полная длина');
+  if (/3\/4|вальс|waltz|менуэт|minuet|гальярд|galliard/.test(t)) res.meter = '3/4';
+  else if (/6\/8|жига|(?<![a-z])jig|тарантелл|сицилиан/.test(t)) res.meter = '6/8';
+  else if (/4\/4|марш|march/.test(t)) res.meter = '4/4';
+  if (res.meter) res.labels.push('размер ' + res.meter);
   return res;
 }
 
@@ -856,9 +982,9 @@ function melodyFromMidi(buf, maxBars) {
   const cand = m.tracks.filter(tr => tr.notes.some(n => n.ch !== 9)).sort((a, b) => b.notes.length - a.notes.length)[0];
   if (!cand) throw new Error('В файле нет нот');
   let ns = cand.notes.filter(n => n.ch !== 9);
-  const shift = Math.floor(ns[0].t / BAR) * BAR;
+  const shift = Math.floor(ns[0].t / BAR44) * BAR44;
   const q = {};
-  for (const n of ns) { const t = Math.round((n.t - shift) / STEP) * STEP; if (t >= maxBars * BAR) continue; if (!q[t] || n.n > q[t].n) q[t] = { t, d: Math.max(STEP, Math.round(n.d / STEP) * STEP), n: n.n, v: n.v }; }
+  for (const n of ns) { const t = Math.round((n.t - shift) / STEP) * STEP; if (t >= maxBars * BAR44) continue; if (!q[t] || n.n > q[t].n) q[t] = { t, d: Math.max(STEP, Math.round(n.d / STEP) * STEP), n: n.n, v: n.v }; }
   return Object.values(q).sort((a, b) => a.t - b.t);
 }
 
@@ -875,7 +1001,8 @@ function chunk(events) {
   return [0x4D, 0x54, 0x72, 0x6B, (L >>> 24) & 255, (L >>> 16) & 255, (L >>> 8) & 255, L & 255].concat(data);
 }
 function keySig(key, mode) {
-  const maj = mode === 'minor' ? mod(key + 3, 12) : key;
+  const off = { major: 0, minor: 3, dorian: -2, phrygian: -4, mixolydian: 5, lydian: 7, hijaz: -4 }[mode] || 0;
+  const maj = mod(key + off, 12);
   const sf = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 6: -6, 1: -5, 8: -4, 3: -3, 10: -2, 5: -1 }[maj];
   return [0xFF, 0x59, 2, sf & 255, mode === 'minor' ? 1 : 0];
 }
@@ -895,9 +1022,9 @@ function writeMidi(song, opts) {
   opts = opts || {};
   const parts = exportTracks(song, opts).filter(t => !opts.only || t.id === opts.only);
   const conductor = [
-    { t: 0, o: 0, b: metaText(3, opts.title || (song.styleName + ' ' + song.bpm + ' BPM ' + song.keyName)) },
+    { t: 0, o: 0, b: metaText(3, opts.title || ((song.styleFile || song.styleName) + ' ' + song.bpm + ' BPM ' + song.keyName)) },
     { t: 0, o: 0, b: [0xFF, 0x51, 3].concat([16, 8, 0].map(s => (Math.round(60000000 / song.bpm) >> s) & 255)) },
-    { t: 0, o: 0, b: [0xFF, 0x58, 4, 4, 2, 24, 8] },
+    { t: 0, o: 0, b: [0xFF, 0x58, 4].concat((METERS[song.meter] || METERS['4/4']).ts) },
     { t: 0, o: 0, b: keySig(song.key, song.mode) }
   ];
   if (opts.markers !== false) song.sections.forEach(s => conductor.push({ t: s.t0, o: 1, b: metaText(6, s.name) }));
@@ -949,7 +1076,7 @@ function infoText(song, opts) {
   const bars = b => 'такты ' + (b.b0 + 1) + '–' + (b.b0 + b.bars);
   const sec = song.ticks / (song.bpm / 60 * PPQ);
   L.push('ЗАГОТОВКА ДЛЯ FL STUDIO');
-  L.push('Стиль: ' + song.styleName + '   Темп: ' + song.bpm + ' BPM   Тональность: ' + song.keyLong + '   Размер: 4/4');
+  L.push('Стиль: ' + song.styleName + '   Темп: ' + song.bpm + ' BPM   Тональность: ' + song.keyLong + ' (' + (MODE_RU[song.mode] || song.mode) + ')   Размер: ' + (song.meter || '4/4'));
   L.push('Длина: ' + song.totalBars + ' тактов, около ' + Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0'));
   L.push('Основная гармония: ' + song.prog.main.join(' – ') + '  (' + song.prog.mainRoman.join(' – ') + ')');
   if (song.sections.some(s => s.prog === 'B')) L.push('Вторая гармония (куплет/бридж): ' + song.prog.alt.join(' – '));
@@ -967,6 +1094,7 @@ function infoText(song, opts) {
   L.push('');
   L.push('КАК ОТКРЫТЬ');
   L.push('1. FL Studio: File > Import > MIDI file > выберите *_FULL.mid. В окне импорта оставьте "Start new project".');
+  if (song.meter && song.meter !== '4/4') L.push('   Размер ' + song.meter + ': в окне импорта включите импорт размера (time signature) или задайте его в проекте вручную.');
   L.push('2. Каждая партия станет отдельным каналом в Channel Rack, паттерн уже стоит в Playlist, маркеры секций — на таймлайне.');
   L.push('3. Замена звука: правый клик по каналу > Replace > нужный VST. Ноты в piano roll сохранятся.');
   if (opts.gm) L.push('4. Ударные лежат одной партией по раскладке GM — подходят для FPC (Kick 36, Snare 38, Clap 39, Hat 42, Open Hat 46, Crash 49).');
@@ -978,13 +1106,13 @@ function infoText(song, opts) {
 }
 function buildZip(song, opts) {
   opts = opts || {};
-  const base = (song.styleName.replace(/[^A-Za-z0-9]+/g, '') + '_' + song.bpm + 'bpm_' + song.keyName.replace('#', 's'));
+  const base = ((song.styleFile || song.styleName).replace(/[^A-Za-z0-9]+/g, '') + '_' + song.bpm + 'bpm_' + song.keyName.replace('#', 's').replace(/\s+/g, '_'));
   const files = [{ name: base + '_FULL.mid', data: writeMidi(song, opts) }];
   exportTracks(song, opts).forEach((t, i) => files.push({ name: 'parts/' + String(i + 1).padStart(2, '0') + '_' + t.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') + '.mid', data: writeMidi(song, Object.assign({}, opts, { only: t.id, markers: false, title: t.name })) }));
   files.push({ name: base + '_info.txt', data: infoText(song, opts) });
   return { name: base + '.zip', base, data: zip(files), files };
 }
 
-const API = { PPQ, STEP, BEAT, BAR, NAMES, STYLES, TRACKS, generate, parseMotif, motifToText, parsePitch, noteName, detectKey, parseDescription, parseMidi, melodyFromMidi, writeMidi, buildZip, exportTracks, crc32, zip, infoText, chordOf };
+const API = { PPQ, STEP, BEAT, BAR: BAR44, NAMES, STYLES, SCALES, METERS, MODE_RU, TRACKS, generate, parseMotif, motifToText, parsePitch, noteName, detectKey, parseDescription, parseMidi, melodyFromMidi, writeMidi, buildZip, exportTracks, crc32, zip, infoText, chordOf };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.BeatEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);

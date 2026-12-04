@@ -4,7 +4,7 @@ const fs = require('fs');
 const raw = process.argv[2] || '';
 const out = process.argv[3] || '.';
 const c = JSON.parse(raw.replace(/^\s*BEATGEN:/, ''));
-const o = { style: c.style, bpm: +c.bpm, key: c.key, mode: c.mode, length: c.length, energy: c.energy, motifText: c.motif, step: +c.step, fl: c.fl !== false, seed: +c.seed || 0, salts: c.salts || {}, swing: c.swing !== false };
+const o = { style: c.style, bpm: +c.bpm, key: c.key, mode: c.mode, meter: c.meter || 'auto', length: c.length, energy: c.energy, motifText: c.motif, step: +c.step, fl: c.fl !== false, seed: +c.seed || 0, salts: c.salts || {}, swing: c.swing !== false };
 let song = E.generate(o);
 if (song.motif.generated) { o.motifText = song.motif.text; o.step = 24; song = E.generate(o); }
 const z = E.buildZip(song, { gm: c.drum === 'gm', motifText: o.motifText.trim() });

@@ -1,7 +1,7 @@
 {
 const E = window.BeatEngine;
 const $ = id => document.getElementById(id);
-const BAR = E.BAR, PPQ = E.PPQ;
+let BAR = E.BAR; const PPQ = E.PPQ;
 const COL = { drum: '#ff6b4a', fx: '#9aa7b6', bass: '#a481ff', harm: '#2fc2ad', mel: '#f0d24a' };
 const ROW = 26, HEAD = 24;
 const S = { song: null, salts: {}, mute: {}, solo: {}, selTrack: 'lead', selSec: 1, cursor: 0, oct: 5, downloads: null };
@@ -11,12 +11,16 @@ const el = {};
  'lab','cvwrap','cvPl','ph','status','prTitle','prTrack','prSec','prog','prwrap','cvPr','ph2','zipInfo','drumHint','sampleNote'].forEach(k => el[k] = $(k));
 
 /* ---------- заполнение списков ---------- */
-el.style.innerHTML = Object.entries(E.STYLES).map(([k, s]) => `<option value="${k}">${s.name}</option>`).join('');
+{
+  const opt = ([k, s]) => `<option value="${k}">${s.name}</option>`, all = Object.entries(E.STYLES);
+  el.style.innerHTML = `<optgroup label="Эпохи для игры">${all.filter(x => x[1].era).map(opt).join('')}</optgroup><optgroup label="Современные жанры">${all.filter(x => !x[1].era).map(opt).join('')}</optgroup>`;
+}
 el.key.innerHTML += E.NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join('');
 const drumMode = () => (document.querySelector('input[name=drum]:checked') || {}).value || 'split';
 
 /* ---------- сохранение вводных ---------- */
-const FIELDS = ['desc', 'motif', 'step', 'style', 'bpm', 'key', 'mode', 'length', 'energy', 'seed'];
+el.meter = $('meter');
+const FIELDS = ['desc', 'motif', 'step', 'style', 'bpm', 'key', 'mode', 'meter', 'length', 'energy', 'seed'];
 function save() {
   try {
     const o = {}; FIELDS.forEach(k => o[k] = el[k].value);
@@ -36,13 +40,13 @@ function load() {
 
 /* ---------- генерация ---------- */
 function opts() {
-  return { style: el.style.value, bpm: +el.bpm.value, key: el.key.value, mode: el.mode.value, length: el.length.value, energy: el.energy.value,
+  return { style: el.style.value, bpm: +el.bpm.value, key: el.key.value, mode: el.mode.value, meter: el.meter.value, length: el.length.value, energy: el.energy.value,
     motifText: el.motif.value, step: +el.step.value, fl: el.flOct.checked, seed: +el.seed.value || 0, salts: S.salts, swing: el.swing.checked };
 }
 function regen() {
   let song = E.generate(opts());
   if (song.motif.generated) { el.motif.value = song.motif.text; el.step.value = '24'; song = E.generate(opts()); }
-  S.song = song;
+  S.song = song; BAR = song.bar;
   const errs = song.motif.errors || [];
   el.motifErr.hidden = !errs.length;
   if (errs.length) el.motifErr.textContent = 'Не понял: ' + errs.slice(0, 6).join(', ') + '. Пример записи: A5, C#6, Eb5, ля5.';
@@ -54,7 +58,8 @@ function regen() {
 }
 function applyDesc() {
   const d = E.parseDescription(el.desc.value);
-  if (d.style) { el.style.value = d.style; if (!d.bpm) el.bpm.value = E.STYLES[d.style].bpm[2]; }
+  if (d.style) { el.style.value = d.style; if (!d.bpm) el.bpm.value = E.STYLES[d.style].bpm[2]; if (!d.mode) el.mode.value = 'auto'; if (!d.meter) el.meter.value = 'auto'; }
+  if (d.meter) el.meter.value = d.meter;
   if (d.bpm) el.bpm.value = d.bpm;
   if (d.key != null) el.key.value = d.key;
   if (d.mode) el.mode.value = d.mode;
@@ -70,7 +75,7 @@ const newSeed = () => { el.seed.value = Math.floor(Math.random() * 999999); };
 function fmtTime(sec) { sec = Math.max(0, sec); return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0'); }
 function renderFacts() {
   const s = S.song, dur = s.ticks / PPQ * 60 / s.bpm;
-  const f = [['Стиль', s.styleName], ['Темп', s.bpm + ' BPM'], ['Тональность', s.keyName], ['Длина', s.totalBars + ' тактов · ' + fmtTime(dur)], ['Партий', exportCount()]];
+  const f = [[s.era ? 'Эпоха' : 'Стиль', s.styleName], ['Темп', s.bpm + ' BPM'], ['Тональность', E.NAMES[s.key] + ' ' + s.modeRu], ['Размер', s.meter], ['Длина', s.totalBars + ' тактов · ' + fmtTime(dur)], ['Партий', exportCount()]];
   el.facts.innerHTML = '';
   f.forEach(([a, b]) => { const d = document.createElement('span'); d.className = 'fact'; d.append(a + ' '); const x = document.createElement('b'); x.textContent = b; d.append(x); el.facts.appendChild(d); });
   const alt = s.sections.some(x => x.prog === 'B');
@@ -198,7 +203,8 @@ function drawPr() {
     if (p % 12 === 0 || rh >= 12) { g.fillStyle = black ? '#9aa1ab' : '#30343a'; g.font = '10px "Golos Text",system-ui'; if (rh >= 9 || p % 12 === 0) g.fillText(E.noteName(p, fl), 3, y + rh - 2); }
   }
   for (let b = 0; b < sec.bars; b++) {
-    for (let k = 0; k < 16; k++) { const x = x0 + b * bw + k * bw / 16; g.fillStyle = k === 0 ? '#3a404a' : k % 4 === 0 ? '#262b32' : '#1d2127'; if (k === 0 || k % 4 === 0 || bw > 160) g.fillRect(Math.round(x), CH, 1, H - CH); }
+    const spb = s.spb, pk = s.pulse / E.STEP;
+    for (let k = 0; k < spb; k++) { const x = x0 + b * bw + k * bw / spb; g.fillStyle = k === 0 ? '#3a404a' : k % pk === 0 ? '#262b32' : '#1d2127'; if (k === 0 || k % pk === 0 || bw > 160) g.fillRect(Math.round(x), CH, 1, H - CH); }
     const ch = s.chords[sec.b0 + b]; g.fillStyle = '#c7ccd3'; g.font = '500 11px "Golos Text",system-ui';
     const lbl = (b === 0 || s.chords[sec.b0 + b - 1].name !== ch.name) ? ch.name : '';
     g.fillText((bw > 40 ? (sec.b0 + b + 1) + '  ' : '') + lbl, x0 + b * bw + 4, 14);
@@ -235,44 +241,75 @@ function N(t, end, dest) { const s = AC.createBufferSource(); s.buffer = noiseBu
 function F(type, f, q, dest) { const b = AC.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; b.connect(dest); return b; }
 function perc(g, t, v, dec) { g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + dec); }
 function adsr(g, t, dur, v, a, rel) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.setValueAtTime(v, t + Math.max(a, dur)); g.gain.linearRampToValueAtTime(0, t + Math.max(a, dur) + rel); }
+function bell(t, f, v, dec, ratios) { const g = G(); (ratios || [1, 2.01, 3.02]).forEach((k, i) => O('sine', f * k, t, t + dec + .05, g)); perc(g, t, v, dec); }
 function voice(tr, n, t, dur) {
-  const v = n.v / 127, nm = tr.name, f = mtof(n.n);
+  const v = n.v / 127, nm = tr.name, f = mtof(n.n), has = re => re.test(nm);
   switch (tr.id) {
-    case 'kick': { const big = nm === 'Boom'; const g = G(); const o = O('sine', big ? 110 : 155, t, t + (big ? 1 : .5), g); o.frequency.exponentialRampToValueAtTime(big ? 36 : 46, t + (big ? .25 : .1)); perc(g, t, v * 1.1, big ? .95 : .45); break; }
-    case 'snare': { const g = G(); N(t, t + .25, F('highpass', 1400, 0, g)); perc(g, t, v * .45, .2); const g2 = G(); O('triangle', 190, t, t + .12, g2); perc(g2, t, v * .35, .1); break; }
+    case 'kick': {
+      if (has(/Tabor|Tympanon/)) { const g = G(); const o = O('sine', 170, t, t + .4, g); o.frequency.exponentialRampToValueAtTime(105, t + .12); perc(g, t, v * .8, .32); N(t, t + .03, F('bandpass', 900, 1, g)); break; }
+      const big = has(/Boom|Big Drum|War Drum|Steam/); const g = G(); const o = O('sine', big ? 115 : 155, t, t + (big ? 1 : .5), g); o.frequency.exponentialRampToValueAtTime(big ? 38 : 46, t + (big ? .25 : .1)); perc(g, t, v * 1.1, big ? .9 : .45); break;
+    }
+    case 'snare': {
+      if (has(/Hand Drum|Frame Drum/)) { const g = G(); N(t, t + .2, F('bandpass', 750, 1.2, g)); O('sine', 210, t, t + .15, g); perc(g, t, v * .5, .14); break; }
+      if (has(/Tabor Rim/)) { const g = G(); O('triangle', 900, t, t + .06, g); N(t, t + .05, F('highpass', 2500, 0, g)); perc(g, t, v * .25, .05); break; }
+      const g = G(); N(t, t + .25, F('highpass', 1400, 0, g)); perc(g, t, v * .45, has(/Glitch/) ? .08 : .2); const g2 = G(); O('triangle', 190, t, t + .12, g2); perc(g2, t, v * .35, .1); break;
+    }
     case 'clap': { const g = G(); N(t, t + .3, F('bandpass', 1150, .9, g)); g.gain.setValueAtTime(0, t); for (let k = 0; k < 3; k++) { g.gain.setValueAtTime(v * .7, t + k * .011); g.gain.exponentialRampToValueAtTime(.06, t + k * .011 + .009); } g.gain.setValueAtTime(v * .6, t + .034); g.gain.exponentialRampToValueAtTime(.0008, t + .22); break; }
-    case 'hat': { const g = G(); N(t, t + .08, F('highpass', 7800, 0, g)); perc(g, t, v * .22, .045); break; }
+    case 'hat': {
+      if (has(/Sticks/)) { const g = G(); O('sine', 1250, t, t + .06, g); O('triangle', 2300, t, t + .04, g); perc(g, t, v * .25, .045); break; }
+      const g = G(); N(t, t + .08, F('highpass', 7800, 0, g)); perc(g, t, v * .22, .045); break;
+    }
     case 'ohat': { const g = G(); N(t, t + .4, F('highpass', 7000, 0, g)); perc(g, t, v * .2, .32); break; }
     case 'perc': {
-      if (nm === 'Taiko') { const g = G(); const o = O('sine', 95, t, t + .7, g); o.frequency.exponentialRampToValueAtTime(62, t + .3); perc(g, t, v * .9, .6); N(t, t + .05, F('lowpass', 900, 0, g)); }
-      else if (nm === 'Conga') { const g = G(); const o = O('sine', 240, t, t + .3, g); o.frequency.exponentialRampToValueAtTime(190, t + .08); perc(g, t, v * .45, .22); }
-      else if (nm === 'Rim') { const g = G(); O('triangle', 1650, t, t + .06, g); O('square', 410, t, t + .04, F('bandpass', 900, 2, g)); perc(g, t, v * .22, .05); }
-      else { const g = G(); N(t, t + .12, F('highpass', nm === 'Ride' ? 5200 : 6200, 0, g)); perc(g, t, v * (nm === 'Ride' ? .12 : .16), nm === 'Ride' ? .35 : .08); }
+      if (has(/Taiko/)) { const g = G(); const o = O('sine', 95, t, t + .7, g); o.frequency.exponentialRampToValueAtTime(62, t + .3); perc(g, t, v * .9, .6); N(t, t + .05, F('lowpass', 900, 0, g)); }
+      else if (has(/Conga/)) { const g = G(); const o = O('sine', 240, t, t + .3, g); o.frequency.exponentialRampToValueAtTime(190, t + .08); perc(g, t, v * .45, .22); }
+      else if (has(/^Rim$/)) { const g = G(); O('triangle', 1650, t, t + .06, g); O('square', 410, t, t + .04, F('bandpass', 900, 2, g)); perc(g, t, v * .22, .05); }
+      else if (has(/Krotala/)) bell(t, 2650, v * .08, .5, [1, 1.47, 2.09]);
+      else if (has(/Anvil|Metal/)) bell(t, 1480, v * .1, .55, [1, 1.62, 2.53]);
+      else if (has(/Blips/)) { const g = G(); O('sine', 1400 + (n.t % 7) * 180, t, t + .08, g); perc(g, t, v * .14, .07); }
+      else if (has(/^Cymbals$/)) { const g = G(); N(t, t + 1.4, F('highpass', 3400, 0, g)); perc(g, t, v * .25, 1.2); }
+      else { const g = G(); N(t, t + .12, F('highpass', has(/Ride/) ? 5200 : 6200, 0, g)); perc(g, t, v * (has(/Ride/) ? .12 : .16), has(/Ride/) ? .35 : .08); }
       break;
     }
-    case 'crash': { const g = G(); N(t, t + 2, F('highpass', 3600, 0, g)); perc(g, t, v * .3, 1.8); break; }
+    case 'crash': {
+      if (has(/Gong/)) { const g = G(); O('sine', 82, t, t + 3.2, g); O('sine', 123, t, t + 3.2, g); N(t, t + 3, F('bandpass', 700, 1, g)); perc(g, t, v * .35, 3); break; }
+      if (has(/Bell/)) { bell(t, 523, v * .18, 2.4, [1, 2.4, 3.0, 4.2]); break; }
+      if (has(/Impact/)) { const g = G(); const o = O('sine', 70, t, t + 1.5, g); o.frequency.exponentialRampToValueAtTime(32, t + 1); N(t, t + .6, F('lowpass', 1800, 0, g)); perc(g, t, v * .7, 1.4); break; }
+      const g = G(); N(t, t + 2, F('highpass', 3600, 0, g)); perc(g, t, v * .3, 1.8); break;
+    }
     case 'riser': { const g = G(); const b = F('bandpass', 400, 3, g); b.frequency.setValueAtTime(400, t); b.frequency.exponentialRampToValueAtTime(7000, t + dur); N(t, t + dur + .05, b); g.gain.setValueAtTime(.0008, t); g.gain.exponentialRampToValueAtTime(v * .32, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .04); break; }
     case 'bass': {
       if (nm === '808') { const g = G(0, shaper); O('sine', f, t, t + dur + .08, g); O('triangle', f, t, t + dur + .08, F('lowpass', 300, 0, g)); g.gain.setValueAtTime(v * .7, t); g.gain.setTargetAtTime(v * .32, t + .05, .5); g.gain.setValueAtTime(v * .32, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .06); }
       else if (nm === 'Reese') { const g = G(); const lp = F('lowpass', 520, 2, g); O('sawtooth', f * 1.007, t, t + dur + .1, lp); O('sawtooth', f * .993, t, t + dur + .1, lp); adsr(g, t, dur, v * .22, .01, .06); }
-      else if (nm === 'Low Strings') { const g = G(); const lp = F('lowpass', 900, 0, g); O('sawtooth', f, t, t + dur + .5, lp); O('sawtooth', f * 1.004, t, t + dur + .5, lp); adsr(g, t, dur, v * .16, .3, .4); }
+      else if (has(/Didgeridoo|Drone/)) { const g = G(); const lp = F('lowpass', 380, 7, g); O('sawtooth', f, t, t + dur + .4, lp); O('sawtooth', f * 1.003, t, t + dur + .4, lp); adsr(g, t, dur, v * .2, .25, .35); }
+      else if (has(/Strings|Viol/)) { const g = G(); const lp = F('lowpass', 900, 0, g); O('sawtooth', f, t, t + dur + .5, lp); O('sawtooth', f * 1.004, t, t + dur + .5, lp); adsr(g, t, dur, v * .16, Math.min(.3, dur * .25), .3); }
+      else if (has(/Tuba|Brass/)) { const g = G(); O('sawtooth', f, t, t + dur + .15, F('lowpass', 650, 1, g)); adsr(g, t, dur, v * .26, .03, .08); }
+      else if (has(/Sub/)) { const g = G(); O('sine', f, t, t + dur + .2, g); adsr(g, t, dur, v * .5, .02, .15); }
       else { const g = G(); const lp = F('lowpass', 1600, 5, g); lp.frequency.setValueAtTime(1800, t); lp.frequency.exponentialRampToValueAtTime(380, t + .18); O('sawtooth', f, t, t + dur + .08, lp); O('square', f / 2, t, t + dur + .08, F('lowpass', 200, 0, g)); adsr(g, t, dur, v * .3, .005, .05); }
       break;
     }
     case 'chords': {
-      if (nm === 'Strings') { const g = G(); const lp = F('lowpass', 1800, 0, g); O('sawtooth', f * 1.003, t, t + dur + .5, lp); O('sawtooth', f * .997, t, t + dur + .5, lp); adsr(g, t, dur, v * .05, .25, .4); }
-      else if (nm === 'Stabs' || nm === 'Organ Stabs') { const g = G(); O(nm === 'Stabs' ? 'sawtooth' : 'square', f, t, t + dur + .1, F('lowpass', nm === 'Stabs' ? 2400 : 1700, 1, g)); adsr(g, t, dur, v * .07, .004, .08); }
+      if (has(/Strings|Voices/)) { const g = G(); const lp = F('lowpass', has(/Voices/) ? 1300 : 1800, 0, g); O(has(/Voices/) ? 'triangle' : 'sawtooth', f * 1.003, t, t + dur + .5, lp); O('sawtooth', f * .997, t, t + dur + .5, lp); adsr(g, t, dur, v * .05, .25, .4); }
+      else if (has(/^Brass$/)) { const g = G(); O('sawtooth', f, t, t + dur + .2, F('lowpass', 1500, 1, g)); adsr(g, t, dur, v * .055, .05, .15); }
+      else if (has(/Stabs/)) { const g = G(); O(nm === 'Stabs' ? 'sawtooth' : 'square', f, t, t + dur + .1, F('lowpass', nm === 'Stabs' ? 2400 : 1700, 1, g)); adsr(g, t, dur, v * .07, .004, .08); }
+      else if (has(/Glass/)) { const g = G(); O('sine', f, t, t + dur + .6, g); O('sine', f * 3.01, t, t + dur + .6, F('lowpass', 4000, 0, g)); adsr(g, t, dur, v * .06, .08, .5); }
+      else if (has(/Lute|Kithara/)) { const g = G(); O('triangle', f, t, t + 1.4, F('lowpass', 2600, 0, g)); O('sawtooth', f, t, t + .5, F('lowpass', 1800, 0, g)); perc(g, t, v * .12, Math.min(1.3, dur + .6)); }
       else { const g = G(); O('triangle', f, t, t + dur + .2, g); O('sine', f * 2, t, t + dur + .2, F('lowpass', 2000, 0, g)); g.gain.setValueAtTime(v * .13, t); g.gain.setTargetAtTime(v * .04, t + .01, nm === 'Keys' ? .9 : .5); g.gain.setValueAtTime(v * .04, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .12); }
       break;
     }
-    case 'pad': { const g = G(); const lp = F('lowpass', 1100, 0, g); O('sawtooth', f * 1.005, t, t + dur + .7, lp); O('sawtooth', f * .995, t, t + dur + .7, lp); adsr(g, t, dur, v * .045, .35, .5); break; }
+    case 'pad': { const g = G(); const lp = F('lowpass', has(/Drone/) ? 800 : 1100, has(/Drone/) ? 3 : 0, g); O('sawtooth', f * 1.005, t, t + dur + .7, lp); O('sawtooth', f * .995, t, t + dur + .7, lp); adsr(g, t, dur, v * (has(/Drone/) ? .04 : .045), .35, .5); break; }
     case 'arp': {
-      if (nm === 'Bells') { const g = G(); O('sine', f, t, t + .7, g); O('sine', f * 2.01, t, t + .4, g); perc(g, t, v * .14, .6); }
-      else if (nm === 'Cowbell') { const g = G(); const bp = F('bandpass', f * 2, 3, g); O('square', f, t, t + .3, bp); O('square', f * 1.5, t, t + .3, bp); perc(g, t, v * .26, .25); }
+      if (has(/Bells|Kalimba|Celesta/)) bell(t, f, v * (has(/Kalimba/) ? .16 : .12), has(/Kalimba/) ? .35 : .6, has(/Kalimba/) ? [1, 3.0] : [1, 2.01]);
+      else if (has(/Cowbell/)) { const g = G(); const bp = F('bandpass', f * 2, 3, g); O('square', f, t, t + .3, bp); O('square', f * 1.5, t, t + .3, bp); perc(g, t, v * .26, .25); }
+      else if (has(/Lyre|Psaltery|Harp/)) { const g = G(); O('triangle', f, t, t + 1, g); O('sine', f * 2, t, t + .6, g); perc(g, t, v * .14, .8); }
       else { const g = G(); const lp = F('lowpass', 3200, 2, g); lp.frequency.setValueAtTime(3600, t); lp.frequency.exponentialRampToValueAtTime(700, t + .2); O('sawtooth', f, t, t + dur + .1, lp); adsr(g, t, dur, v * .09, .003, .06); }
       break;
     }
     case 'lead': {
+      if (has(/Flute|Recorder/)) { const g = G(); O('sine', f, t, t + dur + .15, g); O('triangle', f * 2, t, t + dur + .15, F('lowpass', 2500, 0, g)); N(t, t + dur + .1, F('bandpass', f * 2, 6, g)); adsr(g, t, dur, v * .1, .04, .08); break; }
+      if (has(/Aulos|Shawm/)) { const g = G(); const lp = F('lowpass', 1900, 2, g); O('square', f, t, t + dur + .15, lp); O('sawtooth', f * 1.006, t, t + dur + .15, lp); adsr(g, t, dur, v * .08, .03, .08); break; }
+      if (has(/Cornu|Cornet|Horn/)) { const g = G(); O('sawtooth', f, t, t + dur + .15, F('lowpass', 1500, 1, g)); adsr(g, t, dur, v * .12, .05, .1); break; }
+      if (has(/Theremin/)) { const g = G(); const o = O('sine', f, t, t + dur + .3, g); const l = AC.createOscillator(), lg = AC.createGain(); l.frequency.value = 5.5; lg.gain.value = f * .012; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + .3); adsr(g, t, dur, v * .16, .08, .2); break; }
       const g = G(); const lp = F('lowpass', nm === 'Theme' ? 2200 : 3400, 1, g);
       O(nm === 'Theme' ? 'sawtooth' : 'square', f, t, t + dur + .15, lp); O('sawtooth', f * 1.004, t, t + dur + .15, lp);
       adsr(g, t, dur, v * .1, nm === 'Theme' ? .06 : .008, .09); break;
@@ -387,8 +424,13 @@ el.flOct.addEventListener('change', () => {
 });
 
 /* ---------- параметры ---------- */
-el.style.addEventListener('change', () => { el.bpm.value = E.STYLES[el.style.value].bpm[2]; S.salts = {}; regen(); });
-['key', 'mode', 'length', 'energy', 'swing'].forEach(k => el[k].addEventListener('change', regen));
+el.style.addEventListener('change', () => {
+  const was = S.song && E.STYLES[S.song.style], now = E.STYLES[el.style.value];
+  el.bpm.value = now.bpm[2]; el.meter.value = 'auto';
+  if (!was || !!was.era !== !!now.era) el.mode.value = 'auto';
+  S.salts = {}; regen();
+});
+['key', 'mode', 'meter', 'length', 'energy', 'swing'].forEach(k => el[k].addEventListener('change', regen));
 el.bpm.addEventListener('change', () => { el.bpm.value = clampN(Math.round(+el.bpm.value || 120), 50, 220); regen(); });
 el.seed.addEventListener('change', regen);
 document.querySelectorAll('input[name=drum]').forEach(r => r.addEventListener('change', () => { renderFacts(); save(); }));
@@ -400,7 +442,7 @@ el.variant.addEventListener('click', () => { newSeed(); S.salts = {}; regen(); s
 ['dlhelp', 'dlHelpBtn', 'copyCode', 'codeBox'].forEach(k => el[k] = $(k));
 function presetCode() {
   const o = opts();
-  return 'BEATGEN:' + JSON.stringify({ v: 1, style: o.style, bpm: o.bpm, key: o.key, mode: o.mode, length: o.length, energy: o.energy, motif: o.motifText, step: o.step, fl: o.fl, seed: o.seed, salts: o.salts, swing: o.swing, drum: drumMode() });
+  return 'BEATGEN:' + JSON.stringify({ v: 1, style: o.style, bpm: o.bpm, key: o.key, mode: o.mode, meter: o.meter, length: o.length, energy: o.energy, motif: o.motifText, step: o.step, fl: o.fl, seed: o.seed, salts: o.salts, swing: o.swing, drum: drumMode() });
 }
 function showHelp(msg) {
   el.codeBox.value = presetCode();
