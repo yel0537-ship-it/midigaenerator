@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Нейросеть: треки целиком</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: та же студийная панель, что у генератора MIDI
+   IDEA пульт заказа треков: слева бланк заказа, справа лента готовых записей
+   PICTURE лента результатов с плеерами и волной статуса
+   COLOUR корпус #e8e5de / графит ночью, экран #111316, сигнальный оранжевый #ff5221
+   TYPE Unbounded + Golos Text
+   LAYOUT ноутбук: бланк 380px слева, лента справа; телефон: бланк, затем лента */
+:root{color-scheme:light dark;--bg:light-dark(#e8e5de,#1a1b1e);--panel:light-dark(#f5f3ee,#232428);--ink:light-dark(#151515,#ecebe7);--mute:light-dark(#5f5b54,#a3a19b);--line:light-dark(#cdc8bd,#3a3b40);--acc:#ff5221;--screen:#111316;--stext:#c7ccd3;--ok:#2fae6b;--bad:#d4351c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:Unbounded,"Golos Text",system-ui,sans-serif;letter-spacing:-.02em}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 24px;padding:20px max(3vw,16px) 14px;max-width:1440px;margin:0 auto}
+.top h1{font-size:clamp(24px,3.2vw,36px);line-height:1.05;margin:0;font-weight:700}
+.top p{margin:6px 0 0;color:var(--mute);max-width:64ch}
+.top a{color:var(--ink)}
+.conn{display:flex;flex-wrap:wrap;gap:6px}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mute);display:inline-block}
+.pill.ok i{background:var(--ok)}.pill.bad i{background:var(--bad)}
+</style>
+<header class="top">
+  <div>
+    <h1>Нейросеть: треки целиком</h1>
+    <p>Готовые инструменталы по эпохе или стилю через ACE-Step 1.5 на вашей видеокарте. Для правки нот в FL — <a href="index.html">генератор MIDI</a>.</p>
+  </div>
+  <div class="conn" aria-live="polite">
+    <span class="pill" id="pBridge"><i></i>Мост</span>
+    <span class="pill" id="pAce"><i></i>ACE-Step</span>
+  </div>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;padding:0 max(3vw,16px) 32px;max-width:1440px;margin:0 auto;align-items:start}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:15px;font-weight:500;margin:0 0 10px}
+.form{display:grid;gap:12px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+textarea,input[type=text],input[type=number],select{width:100%;background:light-dark(#fff,#18191c);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:16px;color:var(--ink);min-height:44px}
+textarea{resize:vertical;min-height:72px}
+textarea.prompt{font-size:14px;min-height:96px}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--acc);flex:none}
+.btn{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:light-dark(#fff,#2c2d32);cursor:pointer;font-size:15px;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600;min-height:48px;width:100%;font-size:16px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:22px}
+.chip{font-size:13px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.help{background:var(--screen);color:var(--stext);border-radius:14px;padding:16px 18px;font-size:15px}
+.help h2{color:#fff;font-size:16px;margin:0 0 8px}
+.help ol{margin:0;padding-left:20px;display:grid;gap:6px}
+.help code{background:#22262d;border-radius:5px;padding:1px 6px;color:#fff;overflow-wrap:anywhere}
+</style>
+<main class="wrap">
+  <section class="card form" aria-label="Заказ трека">
+    <h2>Что сгенерировать</h2>
+    <label class="f" for="desc">Описание своими словами
+      <textarea id="desc" rows="2" placeholder="например: средневековая таверна, весело, жига"></textarea>
+    </label>
+    <div class="chips" id="chips"></div>
+    <div class="g2">
+      <label class="f">Эпоха или стиль<select id="style"></select></label>
+      <label class="f">Темп, BPM<input type="number" id="bpm" min="30" max="300" value="100"></label>
+      <label class="f">Тональность<select id="key"><option value="auto">На выбор нейросети</option></select></label>
+      <label class="f">Лад<select id="mode"><option value="auto">Авто</option><option value="minor">Минор</option><option value="major">Мажор</option><option value="dorian">Дорийский</option><option value="phrygian">Фригийский</option><option value="mixolydian">Миксолидийский</option><option value="lydian">Лидийский</option><option value="hijaz">Хиджаз</option></select></label>
+      <label class="f">Размер<select id="meter"><option value="auto">По стилю</option><option value="4/4">4/4</option><option value="3/4">3/4</option><option value="6/8">6/8</option></select></label>
+      <label class="f">Энергия<select id="energy"><option value="low">Спокойно</option><option value="mid" selected>Обычно</option><option value="high">Энергично</option></select></label>
+      <label class="f">Длительность<select id="dur"><option value="30">30 сек</option><option value="60">1 мин</option><option value="90" selected>1,5 мин</option><option value="120">2 мин</option><option value="180">3 мин</option><option value="240">4 мин</option></select></label>
+      <label class="f">Вариантов за раз<select id="batch"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+      <label class="f">Качество<select id="steps"><option value="8" selected>Быстро (8 шагов)</option><option value="12">Лучше (12)</option><option value="20">Максимум (20)</option></select></label>
+      <label class="f">Формат<select id="fmt"><option value="wav" selected>WAV — для FL</option><option value="mp3">MP3 — легче</option><option value="flac">FLAC</option></select></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="inst" checked> Без вокала (инструментал)</label>
+    <label class="chk"><input type="checkbox" id="think"> Умный режим: языковая модель сначала планирует трек (дольше, лучше структура)</label>
+    <label class="f" for="seed">Зерно (пусто — случайное)<input type="number" id="seed" min="0" placeholder="случайное"></label>
+    <label class="f" for="extra">Добавить к описанию для нейросети (по-английски)<input type="text" id="extra" placeholder="e.g. heroic, battle, rain ambience"></label>
+    <label class="f" for="prompt">Текст запроса, который уйдёт в ACE-Step
+      <textarea id="prompt" class="prompt" spellcheck="false"></textarea>
+    </label>
+    <div class="row"><button class="btn" id="rebuild" type="button">Собрать запрос заново</button><button class="btn" id="fromMidi" type="button">Взять настройки из генератора MIDI</button></div>
+    <p class="hint" id="promptNote">Запрос собирается из эпохи, темпа и настроения. Его можно править вручную — тогда он перестанет обновляться сам.</p>
+    <button class="btn primary" id="go" type="button">Сгенерировать</button>
+    <p class="hint" id="goNote" role="status"></p>
+  </section>
+
+<style>
+.feed{display:grid;gap:12px}
+.job{background:var(--screen);color:var(--stext);border-radius:14px;padding:14px 16px;border:1px solid #000}
+.job header{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;justify-content:space-between}
+.job h3{margin:0;font-size:16px;color:#fff;font-weight:600}
+.job .st{font-size:14px;white-space:nowrap}
+.job .st.run{color:#f0d24a}.job .st.ok{color:#5fd39a}.job .st.err{color:#ff8a73}
+.meta{font-size:13px;color:#8a919b;margin:4px 0 0}
+.bar{height:4px;border-radius:2px;background:#22262d;margin:10px 0 2px;overflow:hidden}
+.bar span{display:block;height:100%;width:30%;background:var(--acc);animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+.var{border-top:1px solid #262a31;margin-top:10px;padding-top:10px;display:grid;gap:8px}
+.var audio{width:100%;height:40px}
+.sbtn{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid #3a3f48;background:#1b1e23;color:#e4e7eb;cursor:pointer;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+.sbtn:hover{border-color:#8a919b}
+.job details{margin-top:8px;font-size:13px}
+.job summary{cursor:pointer;color:#a3a9b2}
+.job details p{margin:6px 0 0;overflow-wrap:anywhere}
+.empty{color:var(--mute);font-size:15px}
+</style>
+  <section aria-label="Готовые треки">
+    <div class="help" id="help" hidden>
+      <h2>Нейросеть не подключена</h2>
+      <ol id="helpList">
+        <li>Установите ACE-Step 1.5 — проще всего портативную сборку для Windows (инструкция в <code>neural/README.md</code>).</li>
+        <li>В папке ACE-Step запустите <code>start_api_server.bat</code> и дождитесь строки о запуске на порту 8001. Первый запуск скачивает модели — около 10 ГБ.</li>
+        <li>В папке генератора запустите <code>neural\start_studio.bat</code> — откроется эта страница с рабочим подключением.</li>
+      </ol>
+    </div>
+    <div class="feed" id="feed"><p class="empty" id="empty">Здесь появятся готовые треки. На видеокарте с 8 ГБ полторы минуты музыки обычно считаются от десятков секунд до пары минут.</p></div>
+  </section>
+</main>
+<script src="engine.js"></script>
+<script src="neural.js"></script>
+</body>
+</html>

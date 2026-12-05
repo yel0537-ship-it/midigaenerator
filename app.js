@@ -488,6 +488,13 @@ el.dl.addEventListener('click', async () => {
   showHelp('В этом окне скачивание файлов недоступно.');
 });
 
+/* ---------- ссылка на нейросеть, если страница открыта через локальный мост ---------- */
+if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+  const p = document.querySelector('.top p'), link = document.createElement('a');
+  link.href = 'neural.html'; link.textContent = 'Нейросеть: треки целиком →'; link.style.cssText = 'display:inline-block;margin-top:6px;color:var(--ink);font-weight:600';
+  if (p) p.after(link);
+}
+
 /* ---------- старт ---------- */
 if (!load()) {
   el.desc.value = 'мрачный трэп 140 bpm, ля минор, жёстко';

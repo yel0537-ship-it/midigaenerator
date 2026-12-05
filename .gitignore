@@ -3,3 +3,5 @@ out/
 *.zip
 .DS_Store
 Thumbs.db
+output/
+__pycache__/
